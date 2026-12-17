@@ -1,7 +1,9 @@
 // 楽譜 to ミュージック
-// 楽譜（ABC 記譜法）を表示して再生し、鳴っている音の鍵盤を光らせる。
+// 楽譜（ABC 記譜法）を表示して再生し、次に弾く音を上から落とし、鳴っている音の鍵盤を光らせる。
 
 const DO_RE_MI = ["ド", "", "レ", "", "ミ", "ファ", "", "ソ", "", "ラ", "", "シ"];
+const LEAD_IN_MS = 2000; // 再生前に、最初の音が落ちてくるまでの待ち時間
+const ROLL_HEIGHT = 200; // 落ちてくるノーツの表示の高さ
 const BLACK = [false, true, false, true, false, false, true, false, true, false, true, false];
 
 const els = {
@@ -17,16 +19,21 @@ const els = {
   abcText: document.getElementById("abc-text"),
   apply: document.getElementById("apply-btn"),
   fileInput: document.getElementById("file-input"),
+  roll: document.getElementById("roll"),
 };
 
 let visualObj = null; // 表示中の楽譜
 let synth = null; // 音を鳴らす部品
 let timer = null; // 楽譜の進行に合わせて呼ばれるタイマー
 let keyEls = new Map(); // MIDI 番号 → 鍵盤の要素
-let litCount = new Map(); // MIDI 番号 → 光らせている数（和音や重なりのため）
-let offTimers = [];
+let litKeys = new Set(); // 光らせている鍵盤の MIDI 番号
 let litScoreEls = [];
 let playing = false;
+let startAt = 0; // 曲の始まり（0 ミリ秒）にあたる performance.now() の値
+let frameId = 0;
+let startTimeout = 0;
+
+const roll = new FallingNotes(els.roll, () => keyEls);
 
 // ---------- 楽譜 ----------
 
@@ -47,6 +54,18 @@ function loadAbc(abc) {
   setStatus(warnings.length ? "楽譜に読めない部分がありました（一部の音が抜けるかもしれません）" : "");
   const [low, high] = pitchRange(visualObj);
   buildKeyboard(low, high);
+  prepareRoll();
+}
+
+function currentQpm() {
+  return visualObj.getBpm() * (Number(els.tempo.value) / 100);
+}
+
+// 落ちてくるノーツを、再生前の状態（最初の音が上から見え始めたところ）で描く
+function prepareRoll() {
+  if (!visualObj) return;
+  roll.setTune(visualObj, currentQpm());
+  roll.draw(-LEAD_IN_MS);
 }
 
 // 曲で使う音の範囲を調べ、前後に余裕を持たせて C から C までにそろえる
@@ -92,6 +111,7 @@ function buildKeyboard(low, high) {
     keyEls.set(midi, key);
   }
   els.keyboard.style.setProperty("--white-count", whiteIndex);
+  roll.resize(els.keyboard.offsetWidth, ROLL_HEIGHT);
   // 真ん中のド（C4）が見えるようにする
   const middleC = keyEls.get(60);
   if (middleC) {
@@ -99,32 +119,43 @@ function buildKeyboard(low, high) {
   }
 }
 
-function lightKey(midi, ms) {
-  const key = keyEls.get(midi);
-  if (!key) return;
-  litCount.set(midi, (litCount.get(midi) || 0) + 1);
-  key.classList.add("lit");
-  // 光っている鍵盤が画面の外なら見える位置までスクロール
-  const box = els.keyboardScroll;
-  if (key.offsetLeft < box.scrollLeft || key.offsetLeft + key.offsetWidth > box.scrollLeft + box.clientWidth) {
-    box.scrollTo({ left: key.offsetLeft - box.clientWidth / 2, behavior: "smooth" });
+// 鳴っている音の鍵盤だけを光らせる
+function updateKeyLights(active) {
+  for (const midi of litKeys) {
+    if (!active.has(midi)) keyEls.get(midi)?.classList.remove("lit");
   }
-  // 同じ音が続くときに区切りが見えるよう、少し早めに消す
-  offTimers.push(setTimeout(() => unlightKey(midi), Math.max(80, ms * 0.9)));
+  for (const midi of active) {
+    if (!litKeys.has(midi)) keyEls.get(midi)?.classList.add("lit");
+  }
+  litKeys = active;
 }
 
-function unlightKey(midi) {
-  const n = (litCount.get(midi) || 1) - 1;
-  litCount.set(midi, n);
-  if (n <= 0) keyEls.get(midi)?.classList.remove("lit");
+// 次に弾く鍵盤が画面の外なら、見える位置までスクロールする
+function keepInView(pitches) {
+  const box = els.keyboardScroll;
+  for (const midi of pitches) {
+    const key = keyEls.get(midi);
+    if (!key) continue;
+    const left = key.offsetLeft;
+    if (left < box.scrollLeft || left + key.offsetWidth > box.scrollLeft + box.clientWidth) {
+      box.scrollTo({ left: left - box.clientWidth / 2, behavior: "smooth" });
+      return;
+    }
+  }
 }
 
 function clearLights() {
-  offTimers.forEach(clearTimeout);
-  offTimers = [];
-  litCount = new Map();
-  keyEls.forEach((k) => k.classList.remove("lit"));
+  updateKeyLights(new Set());
   clearScoreHighlight();
+}
+
+// 毎フレーム：ノーツを落とし、鍵盤を光らせる
+function animate() {
+  const now = performance.now() - startAt;
+  roll.draw(now);
+  updateKeyLights(roll.activePitches(now));
+  keepInView(roll.upcomingPitches(now));
+  frameId = requestAnimationFrame(animate);
 }
 
 function clearScoreHighlight() {
@@ -145,9 +176,7 @@ async function play() {
   els.stop.disabled = false;
   setStatus("音を準備しています…（初回は少し時間がかかります）");
 
-  const speed = Number(els.tempo.value) / 100;
-  const qpm = visualObj.getBpm() * speed;
-  const meter = visualObj.getMeterFraction();
+  const qpm = currentQpm();
 
   try {
     synth = new ABCJS.synth.CreateSynth();
@@ -174,6 +203,7 @@ async function play() {
         setStatus("おしまい");
         return;
       }
+      // 楽譜の音符を光らせる（鍵盤は animate() が光らせる）
       clearScoreHighlight();
       for (const group of ev.elements || []) {
         for (const el of group) {
@@ -181,25 +211,32 @@ async function play() {
           litScoreEls.push(el);
         }
       }
-      const wholeNoteMs = ev.millisecondsPerMeasure / (meter.num / meter.den);
-      for (const p of ev.midiPitches || []) {
-        lightKey(p.pitch, p.duration * wholeNoteMs);
-      }
     },
   });
 
+  // 最初の音が上から落ちてくるのを待ってから鳴らし始める
   setStatus("");
-  synth.start();
-  timer.start();
+  roll.setTune(visualObj, qpm);
+  startAt = performance.now() + LEAD_IN_MS;
+  frameId = requestAnimationFrame(animate);
+  startTimeout = setTimeout(() => {
+    if (!playing) return;
+    startAt = performance.now(); // 音と映像の開始をそろえる
+    synth.start();
+    timer.start();
+  }, LEAD_IN_MS);
 }
 
 function stop() {
   playing = false;
+  cancelAnimationFrame(frameId);
+  clearTimeout(startTimeout);
   if (synth) synth.stop();
   if (timer) timer.stop();
   synth = null;
   timer = null;
   clearLights();
+  prepareRoll();
   els.play.disabled = false;
   els.stop.disabled = true;
 }
@@ -225,6 +262,8 @@ els.tempo.addEventListener("input", () => {
   if (playing) {
     stop();
     setStatus("速さを変えたので止めました。もう一度 ▶ を押してください。");
+  } else {
+    prepareRoll();
   }
 });
 els.apply.addEventListener("click", () => loadAbc(els.abcText.value));

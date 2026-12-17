@@ -7,6 +7,7 @@
 
 - サンプル曲（きらきら星、よろこびの歌など）の楽譜を表示する
 - ピアノの音で再生する
+- 次に弾く音が鍵盤の上から落ちてくる（棒の下の端が鍵盤に届いたら弾く。棒の長さが音の長さ）
 - 鳴っている音の鍵盤と楽譜の音符を光らせる
 - 再生の速さを 25%〜150% に変える（ゆっくり練習用）
 - ABC 記譜法で書いた楽譜を貼り付けて使う
@@ -40,6 +41,7 @@
 | `style.css` | 見た目 |
 | `app.js` | 再生と鍵盤を光らせる処理 |
 | `songs.js` | サンプル曲（ABC 記譜法） |
+| `falling-notes.js` | 落ちてくるノーツの表示 |
 | `musicxml.js` | MusicXML（.mxl の展開を含む）を ABC に変換する処理 |
 | `vendor/abcjs-basic-min.js` | 楽譜の表示と再生に使うライブラリ [abcjs](https://github.com/paulrosen/abcjs)（MIT ライセンス） |
 | `vendor/xml2abc.js` | MusicXML を ABC に変換するライブラリ [xml2abc-js](https://wim.vree.org/js/xml2abc-js_index.html)（Willem Vree 作、LGPL-3.0） |

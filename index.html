@@ -9,7 +9,7 @@
 <body>
   <header>
     <h1>楽譜 to ミュージック</h1>
-    <p class="lead">楽譜を音にして、ピアノの鍵盤で弾く場所を光らせる練習アプリ</p>
+    <p class="lead">楽譜を音にして、次に弾く鍵盤を落ちてくるノーツで知らせる練習アプリ</p>
   </header>
 
   <main>
@@ -41,6 +41,7 @@
 
     <section class="card keyboard-card">
       <div id="keyboard-scroll">
+        <canvas id="roll" aria-label="次に弾く音が上から落ちてきます"></canvas>
         <div id="keyboard"></div>
       </div>
     </section>
@@ -63,6 +64,7 @@
   <script src="vendor/xml2abc.js"></script>
   <script src="musicxml.js"></script>
   <script src="songs.js"></script>
+  <script src="falling-notes.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
