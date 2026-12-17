@@ -10,10 +10,20 @@
 - 鳴っている音の鍵盤と楽譜の音符を光らせる
 - 再生の速さを 25%〜150% に変える（ゆっくり練習用）
 - ABC 記譜法で書いた楽譜を貼り付けて使う
+- MusicXML ファイル（.musicxml / .xml / .mxl）を開いて使う
+
+## 楽譜の写真から使うには
+
+1. 楽譜読み取りアプリで写真を読み取り、MusicXML で書き出します。
+   - パソコン：[Audiveris](https://github.com/Audiveris/audiveris)（無料）
+   - スマホ：PlayScore 2、Sheet Music Scanner など（書き出しは有料機能のことが多いです）
+2. このアプリの「📂 MusicXML ファイルを開く」でそのファイルを選びます。
+
+ファイルの変換はブラウザの中だけで行い、外部には送りません。
 
 ## これから作るもの
 
-- 楽譜の写真を読み取って、自動で楽譜データにする
+- アプリの中で楽譜の写真を直接読み取る
 - 右手と左手で光る色を分ける、片手だけ再生する、などの練習機能
 
 ## 使い方
@@ -30,6 +40,9 @@
 | `style.css` | 見た目 |
 | `app.js` | 再生と鍵盤を光らせる処理 |
 | `songs.js` | サンプル曲（ABC 記譜法） |
+| `musicxml.js` | MusicXML（.mxl の展開を含む）を ABC に変換する処理 |
 | `vendor/abcjs-basic-min.js` | 楽譜の表示と再生に使うライブラリ [abcjs](https://github.com/paulrosen/abcjs)（MIT ライセンス） |
+| `vendor/xml2abc.js` | MusicXML を ABC に変換するライブラリ [xml2abc-js](https://wim.vree.org/js/xml2abc-js_index.html)（Willem Vree 作、LGPL-3.0） |
+| `vendor/jquery.min.js` | xml2abc が使うライブラリ [jQuery](https://jquery.com/)（MIT ライセンス） |
 
 ピアノの音源は、再生するときにインターネットから読み込みます。

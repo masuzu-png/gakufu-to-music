@@ -58,6 +58,20 @@ button {
   font-weight: 600;
   min-height: 44px;
 }
+.file-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.file-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 10px 16px;
+  border-radius: 8px;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  background: #fff;
+  cursor: pointer;
+}
+.file-row .hint { margin: 0; }
+
 button:disabled { background: #a0aec0; }
 
 .controls {

@@ -1,0 +1,124 @@
+// MusicXML ファイルを読み込んで ABC 記譜法に変換する。
+// 変換は xml2abc（vendor/xml2abc.js）が行う。すべてブラウザの中で処理し、外部には送らない。
+
+/**
+ * ファイル（.musicxml / .xml / .mxl）を読み、ABC の文字列を返す。
+ * 読めないときは日本語のメッセージ付きの Error を投げる。
+ */
+async function musicXmlFileToAbc(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const isZip = bytes[0] === 0x50 && bytes[1] === 0x4b; // "PK" = 圧縮された .mxl
+  const xmlText = isZip ? await extractMusicXmlFromMxl(bytes) : new TextDecoder().decode(bytes);
+  return musicXmlTextToAbc(xmlText, file.name);
+}
+
+function musicXmlTextToAbc(xmlText, fileName) {
+  const doc = new DOMParser().parseFromString(xmlText, "application/xml");
+  if (doc.getElementsByTagName("parsererror").length) {
+    throw new Error("XML として読めませんでした。ファイルが壊れていないか確認してください。");
+  }
+  const root = doc.documentElement.nodeName;
+  if (root === "score-timewise") {
+    throw new Error("この形式（score-timewise）には対応していません。楽譜アプリで「MusicXML（partwise）」として書き出してください。");
+  }
+  if (root !== "score-partwise") {
+    throw new Error("MusicXML のファイルではないようです。");
+  }
+
+  // xml2abc は jQuery で XML をたどるので、jQuery 用の XML 文書を渡す
+  // noped: abcjs が読めないペダル記号は省く
+  const [abc, info] = vertaal($.parseXML(xmlText), { p: "f", noped: 1 });
+  if (!abc || !/^K:/m.test(abc)) {
+    console.warn(info);
+    throw new Error("楽譜に変換できませんでした（音符が見つかりません）。");
+  }
+  return addTitleIfMissing(useNewlineBreaks(abc), fileName);
+}
+
+// xml2abc は段の区切りを「$」で書く（I:linebreak $）が、abcjs はこれを読めない。
+// 音符の行の「$」を改行に置き換える（曲名や歌詞の行はそのまま）。
+function useNewlineBreaks(abc) {
+  if (!/^I:linebreak \$/m.test(abc)) return abc;
+  return abc
+    .split("\n")
+    .filter((line) => !/^I:linebreak \$/.test(line))
+    .map((line) => (/^([A-Za-z]:|%)/.test(line) ? line : line.replace(/\$\s*/g, "\n")))
+    .join("\n");
+}
+
+// 曲名がない楽譜は、ファイル名を曲名にする（xml2abc は曲名がないと「Title」と書く）
+function addTitleIfMissing(abc, fileName) {
+  const title = fileName.replace(/\.(musicxml|mxl|xml)$/i, "");
+  if (/^T:Title\s*$/m.test(abc)) return abc.replace(/^T:Title\s*$/m, `T:${title}`);
+  if (/^T:/m.test(abc)) return abc;
+  return abc.replace(/^(X:.*\n)/m, `$1T:${title}\n`);
+}
+
+// ---------- .mxl（ZIP 圧縮）を開く ----------
+
+async function extractMusicXmlFromMxl(bytes) {
+  const entries = readZipEntries(bytes);
+  const byName = new Map(entries.map((e) => [e.name, e]));
+
+  // META-INF/container.xml に本体のファイル名が書いてある
+  let target = null;
+  const container = byName.get("META-INF/container.xml");
+  if (container) {
+    const xml = new TextDecoder().decode(await unzipEntry(bytes, container));
+    const rootfile = new DOMParser().parseFromString(xml, "application/xml").querySelector("rootfile");
+    const path = rootfile && rootfile.getAttribute("full-path");
+    if (path) target = byName.get(path);
+  }
+  if (!target) {
+    target = entries.find((e) => !e.name.startsWith("META-INF/") && /\.(xml|musicxml)$/i.test(e.name));
+  }
+  if (!target) throw new Error(".mxl ファイルの中に楽譜が見つかりませんでした。");
+  return new TextDecoder().decode(await unzipEntry(bytes, target));
+}
+
+// ZIP の目次（セントラルディレクトリ）を読む
+function readZipEntries(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let eocd = -1;
+  for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65557); i--) {
+    if (view.getUint32(i, true) === 0x06054b50) {
+      eocd = i;
+      break;
+    }
+  }
+  if (eocd < 0) throw new Error(".mxl ファイルを開けませんでした（ZIP の形式が正しくありません）。");
+
+  const count = view.getUint16(eocd + 10, true);
+  let p = view.getUint32(eocd + 16, true);
+  const entries = [];
+  for (let n = 0; n < count; n++) {
+    if (view.getUint32(p, true) !== 0x02014b50) break;
+    const method = view.getUint16(p + 10, true);
+    const compressedSize = view.getUint32(p + 20, true);
+    const nameLen = view.getUint16(p + 28, true);
+    const extraLen = view.getUint16(p + 30, true);
+    const commentLen = view.getUint16(p + 32, true);
+    const localOffset = view.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(bytes.subarray(p + 46, p + 46 + nameLen));
+    entries.push({ name, method, compressedSize, localOffset });
+    p += 46 + nameLen + extraLen + commentLen;
+  }
+  return entries;
+}
+
+async function unzipEntry(bytes, entry) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const p = entry.localOffset;
+  const nameLen = view.getUint16(p + 26, true);
+  const extraLen = view.getUint16(p + 28, true);
+  const start = p + 30 + nameLen + extraLen;
+  const data = bytes.subarray(start, start + entry.compressedSize);
+
+  if (entry.method === 0) return data; // 圧縮なし
+  if (entry.method !== 8) throw new Error(".mxl ファイルの圧縮方式に対応していません。");
+  if (typeof DecompressionStream === "undefined") {
+    throw new Error("このブラウザでは .mxl を開けません。Chrome を最新にするか、圧縮していない .musicxml で書き出してください。");
+  }
+  const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}

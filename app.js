@@ -16,6 +16,7 @@ const els = {
   keyboardScroll: document.getElementById("keyboard-scroll"),
   abcText: document.getElementById("abc-text"),
   apply: document.getElementById("apply-btn"),
+  fileInput: document.getElementById("file-input"),
 };
 
 let visualObj = null; // 表示中の楽譜
@@ -227,5 +228,28 @@ els.tempo.addEventListener("input", () => {
   }
 });
 els.apply.addEventListener("click", () => loadAbc(els.abcText.value));
+
+// MusicXML ファイルを開いたら、ABC に変換して曲の一覧に加える
+els.fileInput.addEventListener("change", async () => {
+  const file = els.fileInput.files[0];
+  els.fileInput.value = ""; // 同じファイルをもう一度選べるようにする
+  if (!file) return;
+  stop();
+  setStatus(`「${file.name}」を読み込んでいます…`);
+  try {
+    const abc = await musicXmlFileToAbc(file);
+    SONGS.push({ title: `📄 ${file.name}`, abc });
+    const opt = document.createElement("option");
+    opt.value = SONGS.length - 1;
+    opt.textContent = SONGS[SONGS.length - 1].title;
+    els.songSelect.appendChild(opt);
+    els.songSelect.value = opt.value;
+    loadAbc(abc);
+    if (!els.status.textContent) setStatus(`「${file.name}」を読み込みました`);
+  } catch (err) {
+    console.error(err);
+    setStatus(err.message || "ファイルを読み込めませんでした");
+  }
+});
 
 loadAbc(SONGS[0].abc);
