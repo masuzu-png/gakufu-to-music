@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>楽譜 to ミュージック</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>楽譜 to ミュージック</h1>
+    <p class="lead">楽譜を音にして、ピアノの鍵盤で弾く場所を光らせる練習アプリ</p>
+  </header>
+
+  <main>
+    <section class="card">
+      <label for="song-select">曲を選ぶ</label>
+      <select id="song-select"></select>
+    </section>
+
+    <section class="card">
+      <div id="score"></div>
+    </section>
+
+    <section class="card controls">
+      <button id="play-btn" type="button">▶ 再生</button>
+      <button id="stop-btn" type="button" disabled>■ 停止</button>
+      <label class="tempo">
+        速さ <span id="tempo-value">100%</span>
+        <input id="tempo" type="range" min="25" max="150" step="5" value="100">
+      </label>
+      <p id="status" role="status"></p>
+    </section>
+
+    <section class="card keyboard-card">
+      <div id="keyboard-scroll">
+        <div id="keyboard"></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <details>
+        <summary>楽譜をテキスト（ABC記譜法）で編集する</summary>
+        <p class="hint">
+          写真からの読み取り機能は準備中です。今は ABC 記譜法で書いた楽譜を読み込めます。
+          書き換えたら「この楽譜を使う」を押してください。
+        </p>
+        <textarea id="abc-text" rows="10" spellcheck="false"></textarea>
+        <button id="apply-btn" type="button">この楽譜を使う</button>
+      </details>
+    </section>
+  </main>
+
+  <script src="vendor/abcjs-basic-min.js"></script>
+  <script src="songs.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

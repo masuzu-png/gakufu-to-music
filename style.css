@@ -1,0 +1,132 @@
+:root {
+  --accent: #2b6cb0;
+  --lit: #f6ad55;
+  --lit-black: #dd6b20;
+  --bg: #f5f6f8;
+  --card: #ffffff;
+  --text: #1a202c;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+
+header { padding: 16px 16px 0; }
+h1 { margin: 0; font-size: 1.4rem; }
+.lead { margin: 4px 0 0; font-size: 0.9rem; color: #4a5568; }
+
+main {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.card {
+  background: var(--card);
+  border-radius: 12px;
+  padding: 12px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+label { font-weight: 600; }
+select, textarea, button { font: inherit; }
+
+select {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e0;
+  background: #fff;
+}
+
+button {
+  padding: 12px 18px;
+  border: none;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+  min-height: 44px;
+}
+button:disabled { background: #a0aec0; }
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.tempo {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 160px;
+  font-size: 0.9rem;
+}
+#status { width: 100%; margin: 0; min-height: 1.2em; font-size: 0.9rem; color: #4a5568; }
+
+/* 楽譜で今鳴っている音符 */
+#score .playing { fill: var(--lit-black); }
+
+/* ---------- 鍵盤 ---------- */
+/* 楽譜をスクロールしても鍵盤が画面の下に見えるようにする */
+.keyboard-card { padding: 8px 0; position: sticky; bottom: 0; z-index: 2; }
+#keyboard-scroll { overflow-x: auto; }
+#keyboard {
+  --white-w: 36px;
+  --black-w: 22px;
+  position: relative;
+  height: 150px;
+  width: calc(var(--white-count) * var(--white-w));
+  display: flex;
+  margin: 0 8px;
+}
+.key.white {
+  flex: 0 0 var(--white-w);
+  height: 100%;
+  border: 1px solid #a0aec0;
+  border-radius: 0 0 6px 6px;
+  background: #fff;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 6px;
+  font-size: 0.7rem;
+  color: #718096;
+  transition: background 0.06s;
+}
+.key.black {
+  position: absolute;
+  top: 0;
+  width: var(--black-w);
+  height: 62%;
+  background: #2d3748;
+  border-radius: 0 0 4px 4px;
+  z-index: 1;
+  transition: background 0.06s;
+}
+.key.white.lit { background: var(--lit); color: #1a202c; }
+.key.black.lit { background: var(--lit-black); }
+
+/* ---------- 楽譜の編集 ---------- */
+summary { cursor: pointer; font-weight: 600; }
+.hint { font-size: 0.85rem; color: #4a5568; }
+textarea {
+  width: 100%;
+  font-family: ui-monospace, monospace;
+  font-size: 0.85rem;
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e0;
+  margin-bottom: 8px;
+}
