@@ -20,12 +20,16 @@ const els = {
   apply: document.getElementById("apply-btn"),
   fileInput: document.getElementById("file-input"),
   roll: document.getElementById("roll"),
+  keyWidth: document.getElementById("key-width"),
+  keyWidthValue: document.getElementById("key-width-value"),
+  fit: document.getElementById("fit-btn"),
 };
 
 let visualObj = null; // 表示中の楽譜
 let synth = null; // 音を鳴らす部品
 let timer = null; // 楽譜の進行に合わせて呼ばれるタイマー
 let keyEls = new Map(); // MIDI 番号 → 鍵盤の要素
+let whiteKeyCount = 0;
 let litKeys = new Set(); // 光らせている鍵盤の MIDI 番号
 let litScoreEls = [];
 let playing = false;
@@ -111,12 +115,32 @@ function buildKeyboard(low, high) {
     keyEls.set(midi, key);
   }
   els.keyboard.style.setProperty("--white-count", whiteIndex);
+  whiteKeyCount = whiteIndex;
   roll.resize(els.keyboard.offsetWidth, ROLL_HEIGHT);
   // 真ん中のド（C4）が見えるようにする
   const middleC = keyEls.get(60);
   if (middleC) {
     els.keyboardScroll.scrollLeft = middleC.offsetLeft - els.keyboardScroll.clientWidth / 3;
   }
+}
+
+// 白鍵の幅（px）を変える。黒鍵は白鍵の 6 割の幅にする
+function setKeyWidth(px) {
+  px = Math.max(12, Math.min(60, Math.round(px)));
+  els.keyboard.style.setProperty("--white-w", `${px}px`);
+  els.keyboard.style.setProperty("--black-w", `${Math.round(px * 0.6)}px`);
+  els.keyWidth.value = px;
+  els.keyWidthValue.textContent = `${px}px`;
+  localStorage.setItem("keyWidth", px);
+  roll.resize(els.keyboard.offsetWidth, ROLL_HEIGHT);
+  if (!playing) prepareRoll();
+}
+
+// 鍵盤全体が画面の幅に収まる幅にする
+function fitKeyboard() {
+  if (!whiteKeyCount) return;
+  setKeyWidth((els.keyboardScroll.clientWidth - 16) / whiteKeyCount);
+  els.keyboardScroll.scrollLeft = 0;
 }
 
 // 鳴っている音の鍵盤だけを光らせる
@@ -267,6 +291,8 @@ els.tempo.addEventListener("input", () => {
   }
 });
 els.apply.addEventListener("click", () => loadAbc(els.abcText.value));
+els.keyWidth.addEventListener("input", () => setKeyWidth(Number(els.keyWidth.value)));
+els.fit.addEventListener("click", fitKeyboard);
 
 // MusicXML ファイルを開いたら、ABC に変換して曲の一覧に加える
 els.fileInput.addEventListener("change", async () => {
@@ -291,4 +317,5 @@ els.fileInput.addEventListener("change", async () => {
   }
 });
 
+setKeyWidth(Number(localStorage.getItem("keyWidth")) || 36); // 前回の幅を使う
 loadAbc(SONGS[0].abc);

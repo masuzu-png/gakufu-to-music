@@ -72,6 +72,7 @@ button {
 }
 .file-row .hint { margin: 0; }
 
+.sub-btn { background: #fff; color: var(--accent); border: 1px solid var(--accent); }
 button:disabled { background: #a0aec0; }
 
 .controls {
@@ -106,6 +107,7 @@ button:disabled { background: #a0aec0; }
   display: flex;
   margin: 0 8px;
 }
+.key.white span { font-size: clamp(7px, calc(var(--white-w) * 0.3), 11px); white-space: nowrap; }
 .key.white {
   flex: 0 0 var(--white-w);
   height: 100%;

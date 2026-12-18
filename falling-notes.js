@@ -113,7 +113,7 @@ class FallingNotes {
 
       // 棒が十分に長ければ、下の端に音の名前を書く
       const name = DO_RE_MI[n.pitch % 12];
-      if (name && h > 16) {
+      if (name && h > 16 && w >= 14) {
         ctx.fillStyle = "#1a202c";
         ctx.fillText(name.slice(0, 2), x + w / 2, bottom - 5);
       }
