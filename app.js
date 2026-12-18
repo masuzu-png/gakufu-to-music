@@ -288,6 +288,7 @@ async function changeTempoWhilePlaying() {
   }
 
   let newSynth;
+  setStatus("速さを切り替えています…");
   try {
     newSynth = await createSynth(newQpm);
   } catch (err) {
@@ -310,6 +311,7 @@ async function changeTempoWhilePlaying() {
   timer.start(posMs / 1000, "seconds");
   roll.setTune(visualObj, newQpm);
   startAt = performance.now() - posMs;
+  setStatus("");
 }
 
 function stop() {
