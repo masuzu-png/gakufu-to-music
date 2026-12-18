@@ -27,22 +27,56 @@ function musicXmlTextToAbc(xmlText, fileName) {
 
   // xml2abc は jQuery で XML をたどるので、jQuery 用の XML 文書を渡す
   // noped: abcjs が読めないペダル記号は省く
-  const [abc, info] = vertaal($.parseXML(xmlText), { p: "f", noped: 1 });
+  // b: 1 段に 4 小節ずつ並べる（すべてのパートで同じ位置で改行され、小節がずれない）
+  const [abc, info] = vertaal($.parseXML(xmlText), { p: "f", noped: 1, b: 4 });
   if (!abc || !/^K:/m.test(abc)) {
     console.warn(info);
     throw new Error("楽譜に変換できませんでした（音符が見つかりません）。");
   }
-  return addTitleIfMissing(useNewlineBreaks(abc), fileName);
+  return addTitleIfMissing(useNewlineBreaks(moveVoiceUnitLengths(abc)), fileName);
 }
 
-// xml2abc は段の区切りを「$」で書く（I:linebreak $）が、abcjs はこれを読めない。
-// 音符の行の「$」を改行に置き換える（曲名や歌詞の行はそのまま）。
+// xml2abc はパートごとの基本の音の長さ（L:）を、ヘッダーのパート定義（V:）の直後に書く。
+// abcjs はこれを正しく扱えず、別のパートの音の長さが 2 倍や半分になってしまう。
+// そこで、すべてのパートの音符の始まりに、そのパートの基本の長さを書き入れる。
+//   ヘッダー: L:1/4               ← 曲全体の基本の長さ
+//             V:2 bass nm="..."  ← 1 回目（定義）
+//             L:1/8               ← パート専用の長さ（あれば外す）
+//   本文:     V:2                 ← 2 回目（音符の始まり）の直後に、そのパートの長さを入れる
+function moveVoiceUnitLengths(abc) {
+  const lines = abc.split("\n");
+  const firstVoice = lines.findIndex((l) => /^V:/.test(l));
+  const globalUnit = lines.slice(0, firstVoice).find((l) => /^L:/.test(l)) || "L:1/8";
+  const seen = new Set();
+  const unitOf = new Map(); // パート → L: の行
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const v = lines[i].match(/^V:\s*(\S+)/);
+    if (!v) {
+      out.push(lines[i]);
+      continue;
+    }
+    const id = v[1];
+    out.push(lines[i]);
+    if (!seen.has(id)) {
+      seen.add(id);
+      if (/^L:/.test(lines[i + 1] || "")) unitOf.set(id, lines[++i]); // 定義の直後の L: を預かる
+    } else {
+      out.push(unitOf.get(id) || globalUnit); // 音符の始まりに、そのパートの長さを入れる
+    }
+  }
+  return out.join("\n");
+}
+
+// xml2abc は元の楽譜の段の区切りを「$」で書く（I:linebreak $）が、abcjs はこれを読めない。
+// 段は 4 小節ずつの改行で区切るので、「$」は取り除く（曲名や歌詞の行はそのまま）。
+// ※「$」を改行に置き換えると、パートごとに改行の位置がずれて、小節が合わなくなる。
 function useNewlineBreaks(abc) {
   if (!/^I:linebreak \$/m.test(abc)) return abc;
   return abc
     .split("\n")
     .filter((line) => !/^I:linebreak \$/.test(line))
-    .map((line) => (/^([A-Za-z]:|%)/.test(line) ? line : line.replace(/\$\s*/g, "\n")))
+    .map((line) => (/^([A-Za-z]:|%)/.test(line) ? line : line.replace(/\$/g, "")))
     .join("\n");
 }
 
