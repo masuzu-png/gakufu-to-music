@@ -148,8 +148,10 @@ function setKeyWidth(px) {
 // 画面の高さに合わせて、落ちてくるノーツと鍵盤の高さを決める
 function fitHeights() {
   const h = window.innerHeight;
-  rollHeight = Math.round(Math.max(70, Math.min(200, h * 0.28)));
-  const keyH = Math.round(Math.max(60, Math.min(150, h * 0.2)));
+  // タブレット（短い辺が 600px 以上）では、ノーツと鍵盤をより大きくする
+  const tablet = Math.min(window.innerWidth, window.innerHeight) >= 600;
+  rollHeight = Math.round(Math.max(70, Math.min(tablet ? 360 : 200, h * 0.3)));
+  const keyH = Math.round(Math.max(60, Math.min(tablet ? 220 : 150, h * 0.2)));
   els.keyboard.style.setProperty("--key-h", `${keyH}px`);
   roll.resize(els.keyboard.offsetWidth, rollHeight);
   if (!playing) prepareRoll();
@@ -266,6 +268,22 @@ function stop() {
   prepareRoll();
   setPlayButtons(false);
 }
+
+// ---------- 画面を消さない ----------
+// 楽器の前に置いて使うので、ページを開いている間は画面が自動で消えないようにする
+let wakeLock = null;
+async function keepScreenOn() {
+  if (!("wakeLock" in navigator) || document.visibilityState !== "visible" || wakeLock) return;
+  try {
+    wakeLock = await navigator.wakeLock.request("screen");
+    wakeLock.addEventListener("release", () => (wakeLock = null));
+  } catch (err) {
+    // 省電力モードなどで断られたときは、何もしない（ふつうに画面が消えるだけ）
+  }
+}
+document.addEventListener("visibilitychange", keepScreenOn);
+document.addEventListener("click", keepScreenOn);
+keepScreenOn();
 
 // 再生ボタン・停止ボタン（上の大きいものと、鍵盤の上の小さいもの）の状態をそろえる
 function setPlayButtons(isPlaying) {
