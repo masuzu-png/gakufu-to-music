@@ -42,6 +42,10 @@ let playing = false;
 let startAt = 0; // 曲の始まり（0 ミリ秒）にあたる performance.now() の値
 let frameId = 0;
 let startTimeout = 0;
+let playQpm = 0; // 今鳴らしている速さ（1 分間の四分音符の数）
+let audioStarted = false; // 最初の待ち時間が終わって音が鳴り始めたか
+let tempoChangeId = 0;
+let tempoDebounce = 0;
 
 const roll = new FallingNotes(els.roll, () => keyEls);
 
@@ -208,13 +212,7 @@ async function play() {
   const qpm = currentQpm();
 
   try {
-    synth = new ABCJS.synth.CreateSynth();
-    await synth.init({
-      visualObj,
-      millisecondsPerMeasure: visualObj.millisecondsPerMeasure(qpm),
-      options: { program: 0 }, // 0 = アコースティックピアノ
-    });
-    await synth.prime();
+    synth = await createSynth(qpm);
   } catch (err) {
     console.error(err);
     setStatus("音の準備に失敗しました。通信状態を確認してください。");
@@ -223,25 +221,9 @@ async function play() {
   }
   if (!playing) return; // 準備中に停止された
 
-  timer = new ABCJS.TimingCallbacks(visualObj, {
-    qpm,
-    eventCallback: (ev) => {
-      if (!ev) {
-        // 曲の終わり
-        stop();
-        setStatus("おしまい");
-        return;
-      }
-      // 楽譜の音符を光らせる（鍵盤は animate() が光らせる）
-      clearScoreHighlight();
-      for (const group of ev.elements || []) {
-        for (const el of group) {
-          el.classList.add("playing");
-          litScoreEls.push(el);
-        }
-      }
-    },
-  });
+  timer = createTimer(qpm);
+  playQpm = qpm;
+  audioStarted = false;
 
   // 最初の音が上から落ちてくるのを待ってから鳴らし始める
   setStatus("");
@@ -253,11 +235,87 @@ async function play() {
     startAt = performance.now(); // 音と映像の開始をそろえる
     synth.start();
     timer.start();
+    audioStarted = true;
   }, LEAD_IN_MS);
+}
+
+// 指定の速さで、音を鳴らす準備（音源の読み込みと音の合成）をする
+async function createSynth(qpm) {
+  const s = new ABCJS.synth.CreateSynth();
+  await s.init({
+    visualObj,
+    millisecondsPerMeasure: visualObj.millisecondsPerMeasure(qpm),
+    options: { program: 0 }, // 0 = アコースティックピアノ
+  });
+  await s.prime();
+  return s;
+}
+
+// 楽譜の進行に合わせて、楽譜の音符を光らせるタイマー（鍵盤は animate() が光らせる）
+function createTimer(qpm) {
+  return new ABCJS.TimingCallbacks(visualObj, {
+    qpm,
+    eventCallback: (ev) => {
+      if (!ev) {
+        // 曲の終わり
+        stop();
+        setStatus("おしまい");
+        return;
+      }
+      clearScoreHighlight();
+      for (const group of ev.elements || []) {
+        for (const el of group) {
+          el.classList.add("playing");
+          litScoreEls.push(el);
+        }
+      }
+    },
+  });
+}
+
+// 再生を止めずに速さを変える。
+// 今の音を鳴らしたまま新しい速さの音を準備し、準備ができたら同じ位置から切り替える。
+async function changeTempoWhilePlaying() {
+  const newQpm = currentQpm();
+  if (!playing || newQpm === playQpm) return;
+  const myChange = ++tempoChangeId;
+
+  if (!audioStarted) {
+    // まだ鳴り始める前（最初の待ち時間）なら、新しい速さで始め直す
+    stop();
+    play();
+    return;
+  }
+
+  let newSynth;
+  try {
+    newSynth = await createSynth(newQpm);
+  } catch (err) {
+    console.error(err);
+    setStatus("速さの切り替えに失敗しました");
+    return;
+  }
+  // 準備している間に、止められたり、さらに速さが変えられたりしたら何もしない
+  if (myChange !== tempoChangeId || !playing) return;
+
+  // 今の位置（前の速さでの時刻）を、新しい速さでの時刻に直す
+  const posMs = Math.max(0, ((performance.now() - startAt) * playQpm) / newQpm);
+  synth.stop();
+  timer.stop();
+  synth = newSynth;
+  playQpm = newQpm;
+  synth.seek(posMs / 1000, "seconds"); // 鳴らし始める位置
+  synth.start();
+  timer = createTimer(newQpm);
+  timer.start(posMs / 1000, "seconds");
+  roll.setTune(visualObj, newQpm);
+  startAt = performance.now() - posMs;
 }
 
 function stop() {
   playing = false;
+  tempoChangeId++; // 準備中の速さの切り替えを取り消す
+  clearTimeout(tempoDebounce);
   cancelAnimationFrame(frameId);
   clearTimeout(startTimeout);
   if (synth) synth.stop();
@@ -310,8 +368,9 @@ els.stop.addEventListener("click", stop);
 els.tempo.addEventListener("input", () => {
   els.tempoValue.textContent = `${els.tempo.value}%`;
   if (playing) {
-    stop();
-    setStatus("速さを変えたので止めました。もう一度 ▶ を押してください。");
+    // スライダーを動かしている間は待ち、止めてから 0.3 秒後に切り替える
+    clearTimeout(tempoDebounce);
+    tempoDebounce = setTimeout(changeTempoWhilePlaying, 300);
   } else {
     prepareRoll();
   }
