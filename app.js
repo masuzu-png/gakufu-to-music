@@ -78,7 +78,8 @@ function prepareRoll() {
   roll.draw(-LEAD_IN_MS);
 }
 
-// 曲で使う音の範囲を調べ、前後に余裕を持たせて C から C までにそろえる
+// 曲で使う音の範囲を調べ、鍵盤に並べる範囲を決める。
+// 鍵盤を画面の幅いっぱいに使えるよう、曲で使う音の 1 つ外側の白鍵までにする（最低 2 オクターブ）。
 function pitchRange(tune) {
   let low = Infinity;
   let high = -Infinity;
@@ -91,9 +92,17 @@ function pitchRange(tune) {
       }
     }
   }
-  if (!isFinite(low)) return [48, 84];
-  low = Math.min(48, Math.floor((low - 2) / 12) * 12); // 最低でも C3 から
-  high = Math.max(84, Math.ceil((high + 2) / 12) * 12); // 最低でも C6 まで
+  if (!isFinite(low)) return [48, 72];
+  // 狭すぎる曲は、真ん中を中心に 2 オクターブまで広げる
+  while (high - low < 24) {
+    low--;
+    if (high - low < 24) high++;
+  }
+  // 両端は白鍵にし、さらに白鍵 1 つ分の余裕を持たせる
+  const whiteBelow = (m) => { do m--; while (BLACK[m % 12]); return m; };
+  const whiteAbove = (m) => { do m++; while (BLACK[m % 12]); return m; };
+  low = whiteBelow(low);
+  high = whiteAbove(high);
   return [Math.max(21, low), Math.min(108, high)];
 }
 
@@ -122,12 +131,7 @@ function buildKeyboard(low, high) {
   }
   els.keyboard.style.setProperty("--white-count", whiteIndex);
   whiteKeyCount = whiteIndex;
-  roll.resize(els.keyboard.offsetWidth, rollHeight);
-  // 真ん中のド（C4）が見えるようにする
-  const middleC = keyEls.get(60);
-  if (middleC) {
-    els.keyboardScroll.scrollLeft = middleC.offsetLeft - els.keyboardScroll.clientWidth / 3;
-  }
+  fitKeyboard(); // 曲の音域が画面の幅いっぱいに収まる幅にする
 }
 
 // 白鍵の幅（px）を変える。黒鍵は白鍵の 6 割の幅にする
@@ -137,7 +141,6 @@ function setKeyWidth(px) {
   els.keyboard.style.setProperty("--black-w", `${Math.round(px * 0.6)}px`);
   els.keyWidth.value = px;
   els.keyWidthValue.textContent = `${px}px`;
-  localStorage.setItem("keyWidth", px);
   roll.resize(els.keyboard.offsetWidth, rollHeight);
   if (!playing) prepareRoll();
 }
@@ -152,10 +155,10 @@ function fitHeights() {
   if (!playing) prepareRoll();
 }
 
-// 鍵盤全体が画面の幅に収まる幅にする
+// 鍵盤全体が画面の幅にちょうど収まる幅にする（曲を開いたときと、画面の向きが変わったときに自動で行う）
 function fitKeyboard() {
   if (!whiteKeyCount) return;
-  setKeyWidth((els.keyboardScroll.clientWidth - 16) / whiteKeyCount);
+  setKeyWidth(Math.floor((els.keyboardScroll.clientWidth - 18) / whiteKeyCount));
   els.keyboardScroll.scrollLeft = 0;
 }
 
@@ -170,20 +173,6 @@ function updateKeyLights(active) {
   litKeys = active;
 }
 
-// 次に弾く鍵盤が画面の外なら、見える位置までスクロールする
-function keepInView(pitches) {
-  const box = els.keyboardScroll;
-  for (const midi of pitches) {
-    const key = keyEls.get(midi);
-    if (!key) continue;
-    const left = key.offsetLeft;
-    if (left < box.scrollLeft || left + key.offsetWidth > box.scrollLeft + box.clientWidth) {
-      box.scrollTo({ left: left - box.clientWidth / 2, behavior: "smooth" });
-      return;
-    }
-  }
-}
-
 function clearLights() {
   updateKeyLights(new Set());
   clearScoreHighlight();
@@ -194,7 +183,6 @@ function animate() {
   const now = performance.now() - startAt;
   roll.draw(now);
   updateKeyLights(roll.activePitches(now));
-  keepInView(roll.upcomingPitches(now));
   frameId = requestAnimationFrame(animate);
 }
 
@@ -319,7 +307,10 @@ els.miniStop.addEventListener("click", stop);
 els.narrow.addEventListener("click", () => setKeyWidth(Number(els.keyWidth.value) - 4));
 els.wide.addEventListener("click", () => setKeyWidth(Number(els.keyWidth.value) + 4));
 // 画面の向きや大きさが変わったら高さを合わせ直す
-window.addEventListener("resize", fitHeights);
+window.addEventListener("resize", () => {
+  fitHeights();
+  fitKeyboard();
+});
 
 // MusicXML ファイルを開いたら、ABC に変換して曲の一覧に加える
 els.fileInput.addEventListener("change", async () => {
@@ -344,6 +335,5 @@ els.fileInput.addEventListener("change", async () => {
   }
 });
 
-setKeyWidth(Number(localStorage.getItem("keyWidth")) || 36); // 前回の幅を使う
 fitHeights();
 loadAbc(SONGS[0].abc);

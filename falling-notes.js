@@ -59,13 +59,6 @@ class FallingNotes {
     return set;
   }
 
-  /** 次に弾く音（まだ鳴っていない中で一番早い音）の MIDI 番号の一覧 */
-  upcomingPitches(now) {
-    let first = Infinity;
-    for (const n of this.notes) if (n.start > now && n.start < first) first = n.start;
-    return this.notes.filter((n) => n.start === first).map((n) => n.pitch);
-  }
-
   /** 時刻 now（ミリ秒、曲の始まりが 0）の画面を描く */
   draw(now) {
     const { ctx, width: W, height: H } = this;
