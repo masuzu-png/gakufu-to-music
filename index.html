@@ -30,17 +30,24 @@
     </section>
 
     <section class="card controls">
+      <label class="instrument">
+        楽器
+        <select id="instrument">
+          <option value="piano">🎹 ピアノ</option>
+          <option value="ukulele">🎸 ウクレレ（ハイG）</option>
+        </select>
+      </label>
       <button id="play-btn" type="button">▶ 再生</button>
       <button id="stop-btn" type="button" disabled>■ 停止</button>
       <label class="tempo">
         速さ <span id="tempo-value">100%</span>
         <input id="tempo" type="range" min="25" max="150" step="5" value="100">
       </label>
-      <label class="tempo">
+      <label class="tempo piano-only">
         鍵盤の幅 <span id="key-width-value"></span>
         <input id="key-width" type="range" min="12" max="60" step="2" value="36">
       </label>
-      <button id="fit-btn" type="button" class="sub-btn">↔ 自動の幅に戻す</button>
+      <button id="fit-btn" type="button" class="sub-btn piano-only">↔ 自動の幅に戻す</button>
       <p id="status" role="status"></p>
     </section>
 
@@ -49,15 +56,16 @@
       <div class="kb-toolbar">
         <button id="mini-play" type="button" aria-label="再生">▶</button>
         <button id="mini-stop" type="button" aria-label="停止" disabled>■</button>
-        <span class="kb-toolbar-label">鍵盤の幅</span>
-        <button id="narrow-btn" type="button" class="sub-btn" aria-label="鍵盤を細くする">－</button>
-        <button id="wide-btn" type="button" class="sub-btn" aria-label="鍵盤を太くする">＋</button>
-        <button id="mini-fit" type="button" class="sub-btn" aria-label="鍵盤の幅を自動に戻す">↔</button>
+        <span class="kb-toolbar-label piano-only">鍵盤の幅</span>
+        <button id="narrow-btn" type="button" class="sub-btn piano-only" aria-label="鍵盤を細くする">－</button>
+        <button id="wide-btn" type="button" class="sub-btn piano-only" aria-label="鍵盤を太くする">＋</button>
+        <button id="mini-fit" type="button" class="sub-btn piano-only" aria-label="鍵盤の幅を自動に戻す">↔</button>
       </div>
-      <div id="keyboard-scroll">
+      <div id="keyboard-scroll" class="piano-only">
         <canvas id="roll" aria-label="次に弾く音が上から落ちてきます"></canvas>
         <div id="keyboard"></div>
       </div>
+      <canvas id="uke" class="ukulele-only" aria-label="ウクレレのメロディとコードの表示"></canvas>
     </section>
 
     <section class="card">
@@ -79,6 +87,7 @@
   <script src="musicxml.js"></script>
   <script src="songs.js"></script>
   <script src="falling-notes.js"></script>
+  <script src="ukulele.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -72,6 +72,12 @@ button {
 }
 .file-row .hint { margin: 0; }
 
+/* 楽器ごとに表示を切り替える */
+body.ukulele .piano-only, body.piano .ukulele-only { display: none !important; }
+#uke { display: block; margin: 0 8px; border-radius: 8px; }
+.instrument { display: flex; flex-direction: column; font-size: 0.9rem; width: 100%; }
+.instrument select { margin-top: 4px; }
+
 .sub-btn { background: #fff; color: var(--accent); border: 1px solid var(--accent); }
 button:disabled { background: #a0aec0; }
 

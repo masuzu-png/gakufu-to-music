@@ -29,6 +29,9 @@ const els = {
   narrow: document.getElementById("narrow-btn"),
   wide: document.getElementById("wide-btn"),
   miniFit: document.getElementById("mini-fit"),
+  instrument: document.getElementById("instrument"),
+  uke: document.getElementById("uke"),
+  keyboardCard: document.querySelector(".keyboard-card"),
 };
 
 let visualObj = null; // 表示中の楽譜
@@ -48,6 +51,9 @@ let tempoChangeId = 0;
 let tempoDebounce = 0;
 
 const roll = new FallingNotes(els.roll, () => keyEls);
+const uke = new UkuleleView(els.uke);
+let instrument = localStorage.getItem("instrument") === "ukulele" ? "ukulele" : "piano";
+let keyHeight = 150;
 
 // ---------- 楽譜 ----------
 
@@ -78,8 +84,34 @@ function currentQpm() {
 // 落ちてくるノーツを、再生前の状態（最初の音が上から見え始めたところ）で描く
 function prepareRoll() {
   if (!visualObj) return;
-  roll.setTune(visualObj, currentQpm());
-  roll.draw(-LEAD_IN_MS);
+  setTunes(currentQpm());
+  drawFrame(-LEAD_IN_MS);
+}
+
+// 今の楽器の表示（ピアノの落ちてくるノーツ、またはウクレレ）に、楽譜と速さを渡す
+function setTunes(qpm) {
+  if (instrument === "ukulele") uke.setTune(visualObj, qpm);
+  else roll.setTune(visualObj, qpm);
+}
+
+// 時刻 now の画面を描く
+function drawFrame(now) {
+  if (instrument === "ukulele") {
+    uke.draw(now);
+  } else {
+    roll.draw(now);
+    if (playing) updateKeyLights(roll.activePitches(now));
+  }
+}
+
+// ピアノとウクレレを切り替える
+function applyInstrument() {
+  document.body.classList.toggle("ukulele", instrument === "ukulele");
+  document.body.classList.toggle("piano", instrument !== "ukulele");
+  els.instrument.value = instrument;
+  localStorage.setItem("instrument", instrument);
+  fitHeights();
+  fitKeyboard();
 }
 
 // 曲で使う音の範囲を調べ、鍵盤に並べる範囲を決める。
@@ -156,8 +188,10 @@ function fitHeights() {
   const tablet = Math.min(window.innerWidth, window.innerHeight) >= 600;
   rollHeight = Math.round(Math.max(70, Math.min(tablet ? 360 : 200, h * 0.3)));
   const keyH = Math.round(Math.max(60, Math.min(tablet ? 220 : 150, h * 0.2)));
+  keyHeight = keyH;
   els.keyboard.style.setProperty("--key-h", `${keyH}px`);
   roll.resize(els.keyboard.offsetWidth, rollHeight);
+  uke.resize(Math.max(0, els.keyboardCard.clientWidth - 16), rollHeight + keyH);
   if (!playing) prepareRoll();
 }
 
@@ -187,8 +221,7 @@ function clearLights() {
 // 毎フレーム：ノーツを落とし、鍵盤を光らせる
 function animate() {
   const now = performance.now() - startAt;
-  roll.draw(now);
-  updateKeyLights(roll.activePitches(now));
+  drawFrame(now);
   frameId = requestAnimationFrame(animate);
 }
 
@@ -227,7 +260,7 @@ async function play() {
 
   // 最初の音が上から落ちてくるのを待ってから鳴らし始める
   setStatus("");
-  roll.setTune(visualObj, qpm);
+  setTunes(qpm);
   startAt = performance.now() + LEAD_IN_MS;
   frameId = requestAnimationFrame(animate);
   startTimeout = setTimeout(() => {
@@ -245,7 +278,8 @@ async function createSynth(qpm) {
   await s.init({
     visualObj,
     millisecondsPerMeasure: visualObj.millisecondsPerMeasure(qpm),
-    options: { program: 0 }, // 0 = アコースティックピアノ
+    // 0 = アコースティックピアノ、24 = ナイロン弦ギター（ウクレレに近い音。ウクレレの音色はないため）
+    options: { program: instrument === "ukulele" ? 24 : 0 },
   });
   await s.prime();
   return s;
@@ -309,7 +343,7 @@ async function changeTempoWhilePlaying() {
   synth.start();
   timer = createTimer(newQpm);
   timer.start(posMs / 1000, "seconds");
-  roll.setTune(visualObj, newQpm);
+  setTunes(newQpm);
   startAt = performance.now() - posMs;
   setStatus("");
 }
@@ -381,6 +415,13 @@ els.apply.addEventListener("click", () => loadAbc(els.abcText.value));
 els.keyWidth.addEventListener("input", () => setKeyWidth(Number(els.keyWidth.value)));
 els.fit.addEventListener("click", fitKeyboard);
 els.miniFit.addEventListener("click", fitKeyboard);
+els.instrument.addEventListener("change", () => {
+  const wasPlaying = playing;
+  if (playing) stop();
+  instrument = els.instrument.value;
+  applyInstrument();
+  if (wasPlaying) setStatus("楽器を切り替えたので止めました。もう一度 ▶ を押してください。");
+});
 els.miniPlay.addEventListener("click", play);
 els.miniStop.addEventListener("click", stop);
 els.narrow.addEventListener("click", () => setKeyWidth(Number(els.keyWidth.value) - 4));
@@ -414,5 +455,5 @@ els.fileInput.addEventListener("change", async () => {
   }
 });
 
-fitHeights();
+applyInstrument();
 loadAbc(SONGS[0].abc);
