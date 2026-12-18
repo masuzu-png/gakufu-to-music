@@ -45,6 +45,15 @@
     </section>
 
     <section class="card keyboard-card">
+      <!-- 鍵盤のすぐ上の操作ボタン（横画面でも隠れないように、鍵盤と一緒に固定） -->
+      <div class="kb-toolbar">
+        <button id="mini-play" type="button" aria-label="再生">▶</button>
+        <button id="mini-stop" type="button" aria-label="停止" disabled>■</button>
+        <span class="kb-toolbar-label">鍵盤の幅</span>
+        <button id="narrow-btn" type="button" class="sub-btn" aria-label="鍵盤を細くする">－</button>
+        <button id="wide-btn" type="button" class="sub-btn" aria-label="鍵盤を太くする">＋</button>
+        <button id="mini-fit" type="button" class="sub-btn" aria-label="鍵盤全体を表示">↔</button>
+      </div>
       <div id="keyboard-scroll">
         <canvas id="roll" aria-label="次に弾く音が上から落ちてきます"></canvas>
         <div id="keyboard"></div>

@@ -3,7 +3,8 @@
 
 const DO_RE_MI = ["ド", "", "レ", "", "ミ", "ファ", "", "ソ", "", "ラ", "", "シ"];
 const LEAD_IN_MS = 2000; // 再生前に、最初の音が落ちてくるまでの待ち時間
-const ROLL_HEIGHT = 200; // 落ちてくるノーツの表示の高さ
+// 落ちてくるノーツと鍵盤の高さは、画面の高さに合わせて決める（横画面では低くする）
+let rollHeight = 200;
 const BLACK = [false, true, false, true, false, false, true, false, true, false, true, false];
 
 const els = {
@@ -23,6 +24,11 @@ const els = {
   keyWidth: document.getElementById("key-width"),
   keyWidthValue: document.getElementById("key-width-value"),
   fit: document.getElementById("fit-btn"),
+  miniPlay: document.getElementById("mini-play"),
+  miniStop: document.getElementById("mini-stop"),
+  narrow: document.getElementById("narrow-btn"),
+  wide: document.getElementById("wide-btn"),
+  miniFit: document.getElementById("mini-fit"),
 };
 
 let visualObj = null; // 表示中の楽譜
@@ -116,7 +122,7 @@ function buildKeyboard(low, high) {
   }
   els.keyboard.style.setProperty("--white-count", whiteIndex);
   whiteKeyCount = whiteIndex;
-  roll.resize(els.keyboard.offsetWidth, ROLL_HEIGHT);
+  roll.resize(els.keyboard.offsetWidth, rollHeight);
   // 真ん中のド（C4）が見えるようにする
   const middleC = keyEls.get(60);
   if (middleC) {
@@ -132,7 +138,17 @@ function setKeyWidth(px) {
   els.keyWidth.value = px;
   els.keyWidthValue.textContent = `${px}px`;
   localStorage.setItem("keyWidth", px);
-  roll.resize(els.keyboard.offsetWidth, ROLL_HEIGHT);
+  roll.resize(els.keyboard.offsetWidth, rollHeight);
+  if (!playing) prepareRoll();
+}
+
+// 画面の高さに合わせて、落ちてくるノーツと鍵盤の高さを決める
+function fitHeights() {
+  const h = window.innerHeight;
+  rollHeight = Math.round(Math.max(70, Math.min(200, h * 0.28)));
+  const keyH = Math.round(Math.max(60, Math.min(150, h * 0.2)));
+  els.keyboard.style.setProperty("--key-h", `${keyH}px`);
+  roll.resize(els.keyboard.offsetWidth, rollHeight);
   if (!playing) prepareRoll();
 }
 
@@ -196,8 +212,7 @@ async function play() {
     return;
   }
   playing = true;
-  els.play.disabled = true;
-  els.stop.disabled = false;
+  setPlayButtons(true);
   setStatus("音を準備しています…（初回は少し時間がかかります）");
 
   const qpm = currentQpm();
@@ -261,8 +276,13 @@ function stop() {
   timer = null;
   clearLights();
   prepareRoll();
-  els.play.disabled = false;
-  els.stop.disabled = true;
+  setPlayButtons(false);
+}
+
+// 再生ボタン・停止ボタン（上の大きいものと、鍵盤の上の小さいもの）の状態をそろえる
+function setPlayButtons(isPlaying) {
+  els.play.disabled = els.miniPlay.disabled = isPlaying;
+  els.stop.disabled = els.miniStop.disabled = !isPlaying;
 }
 
 function setStatus(text) {
@@ -293,6 +313,13 @@ els.tempo.addEventListener("input", () => {
 els.apply.addEventListener("click", () => loadAbc(els.abcText.value));
 els.keyWidth.addEventListener("input", () => setKeyWidth(Number(els.keyWidth.value)));
 els.fit.addEventListener("click", fitKeyboard);
+els.miniFit.addEventListener("click", fitKeyboard);
+els.miniPlay.addEventListener("click", play);
+els.miniStop.addEventListener("click", stop);
+els.narrow.addEventListener("click", () => setKeyWidth(Number(els.keyWidth.value) - 4));
+els.wide.addEventListener("click", () => setKeyWidth(Number(els.keyWidth.value) + 4));
+// 画面の向きや大きさが変わったら高さを合わせ直す
+window.addEventListener("resize", fitHeights);
 
 // MusicXML ファイルを開いたら、ABC に変換して曲の一覧に加える
 els.fileInput.addEventListener("change", async () => {
@@ -318,4 +345,5 @@ els.fileInput.addEventListener("change", async () => {
 });
 
 setKeyWidth(Number(localStorage.getItem("keyWidth")) || 36); // 前回の幅を使う
+fitHeights();
 loadAbc(SONGS[0].abc);

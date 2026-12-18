@@ -97,12 +97,15 @@ button:disabled { background: #a0aec0; }
 /* 楽譜をスクロールしても鍵盤が画面の下に見えるようにする */
 .keyboard-card { padding: 8px 0; position: sticky; bottom: 0; z-index: 2; }
 #keyboard-scroll { overflow-x: auto; }
+.kb-toolbar { display: flex; align-items: center; gap: 6px; padding: 0 8px 6px; }
+.kb-toolbar button { min-height: 36px; min-width: 40px; padding: 4px 10px; }
+.kb-toolbar-label { margin-left: auto; font-size: 0.8rem; color: #4a5568; }
 #roll { display: block; margin: 0 8px; border-radius: 8px 8px 0 0; }
 #keyboard {
   --white-w: 36px;
   --black-w: 22px;
   position: relative;
-  height: 150px;
+  height: var(--key-h, 150px);
   width: calc(var(--white-count) * var(--white-w));
   display: flex;
   margin: 0 8px;
