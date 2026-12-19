@@ -442,16 +442,11 @@ class UkuleleView {
       const color = this.chordColor(cur.chord);
       ctx.globalAlpha = 0.5; // コードの印は透けた薄い色にして、メロディの印を目立たせる
       ukuleleShape(cur.chord).forEach((f, s) => {
+        if (f === 0) return; // 開放弦の丸は出さない（押さえる場所だけを表示する）
         ctx.beginPath();
-        ctx.arc(fretX(f), yOf(s), f === 0 ? r * 0.75 : r, 0, Math.PI * 2);
-        if (f === 0) {
-          ctx.strokeStyle = color;
-          ctx.lineWidth = 3;
-          ctx.stroke();
-        } else {
-          ctx.fillStyle = color;
-          ctx.fill();
-        }
+        ctx.arc(fretX(f), yOf(s), r, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
       });
       ctx.globalAlpha = 1;
     }
