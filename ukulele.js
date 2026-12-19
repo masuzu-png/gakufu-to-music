@@ -1,6 +1,7 @@
 // ウクレレ（ハイG：4弦から ソ・ド・ミ・ラ = G4 C4 E4 A4）の表示。
-// ・メロディ：弾く弦の上から「フレット番号」の棒が落ちてきて、下の指板で押さえる場所が光る
-// ・コード：今のコードと次のコードの名前と押さえ方の図を右側に出す。指板にも今のコードの押さえ方を薄く出す
+// ウクレレを構えたときの向き（左がヘッド、上が 4弦）で、指板 1 つにまとめて表示する。
+// ・メロディ：弾く弦の上を「フレット番号」の棒が右から流れてきて、指板で押さえる場所がオレンジで光る
+// ・コード：今のコードの押さえ方を、コードごとの色で指板に出す。コード名の帯も右から流れてくる
 // コード名は楽譜に書かれたもの（C、Am など）を使い、書かれていなければ音から推定する。
 
 const UKE_STRINGS = [
@@ -225,6 +226,8 @@ class UkuleleView {
     this.melody = [];
     this.chords = [];
     this.estimated = false;
+    this.chordColors = new Map();
+    this.maxFret = 5;
   }
 
   setTune(visualObj, qpm) {
@@ -249,6 +252,11 @@ class UkuleleView {
       const all = voiceTracks.flatMap(toNotes);
       const endMs = Math.max(0, ...all.map((n) => n.end));
       this.chords = estimateChords(all, msPerMeasure, endMs);
+    }
+    this.chordColors = new Map();
+    for (const c of this.chords) {
+      const name = chordDisplayName(c.chord);
+      if (!this.chordColors.has(name)) this.chordColors.set(name, CHORD_COLORS[this.chordColors.size % CHORD_COLORS.length]);
     }
     const frets = this.melody.map((n) => n.fret).concat(this.chords.flatMap((c) => ukuleleShape(c.chord)));
     this.maxFret = Math.min(12, Math.max(5, ...frets));
@@ -278,176 +286,174 @@ class UkuleleView {
     return { cur, next };
   }
 
+  /** コード名ごとの色（曲の中で出てきた順に色を割り当てる） */
+  chordColor(chord) {
+    return this.chordColors.get(chordDisplayName(chord)) || CHORD_COLORS[0];
+  }
+
+  // ウクレレを構えたときの向きで描く：左がヘッド（ナット）、右が胴。上の線が 4弦（ソ）、下の線が 1弦（ラ）。
+  // メロディは右から左へ弦の上を流れてきて、指板の右の線に届いたら弾く。
   draw(now) {
     const { ctx, width: W, height: H } = this;
     if (!W) return;
     ctx.clearRect(0, 0, W, H);
-
-    const panelW = Math.round(W * (W >= 700 ? 0.3 : 0.36));
-    const LW = W - panelW; // 落ちてくるノーツと指板の幅
-    const laneW = LW / 4;
-    const xOf = (s) => laneW * s + laneW / 2;
-    const neckH = Math.round(H * 0.45);
-    const fallH = H - neckH;
-    const pxPerMs = fallH / UKE_FALL_MS;
-    const yOf = (t) => fallH - (t - now) * pxPerMs;
-
-    // 落ちてくる場所の背景と弦のレーン
-    ctx.fillStyle = "#1f2433";
-    ctx.fillRect(0, 0, LW, fallH);
-    ctx.fillStyle = "rgba(255,255,255,0.08)";
-    for (let s = 1; s < 4; s++) ctx.fillRect(Math.round(laneW * s), 0, 1, fallH);
-
-    // メロディの棒（中にフレット番号）
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
+
+    const headerH = 44;
+    const chordLaneH = 26;
+    const fretNumH = 16;
+    const top = headerH + chordLaneH;
+    const laneH = Math.min(120, (H - top - fretNumH) / 4);
+    const yOf = (s) => top + laneH * s + laneH / 2;
+    const bottom = top + laneH * 4;
+
+    const labelW = 46;
+    const openW = Math.max(18, Math.min(34, W * 0.05));
+    const fretW = Math.max(16, Math.min(56, (W * (W >= 700 ? 0.5 : 0.58) - labelW - openW) / this.maxFret));
+    const nutX = labelW + openW;
+    const hitX = nutX + this.maxFret * fretW + 6; // ここに届いたら弾く
+    const fretX = (f) => (f === 0 ? labelW + openW / 2 : nutX + (f - 0.5) * fretW);
+    const windowMs = W - hitX < 260 ? 2000 : UKE_FALL_MS;
+    const pxPerMs = (W - hitX) / windowMs;
+    const tx = (t) => hitX + (t - now) * pxPerMs;
+
+    const { cur, next } = this.chordAt(now);
+
+    // 上：今のコードと次のコード
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#4a5568";
+    ctx.font = "11px system-ui, sans-serif";
+    ctx.fillText(this.estimated ? "コード（音から推定）" : "コード", 8, 12);
+    if (cur) {
+      ctx.fillStyle = this.chordColor(cur.chord);
+      ctx.font = "bold 24px system-ui, sans-serif";
+      ctx.fillText(chordDisplayName(cur.chord), 8, 31);
+    }
+    if (next) {
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#4a5568";
+      ctx.font = "12px system-ui, sans-serif";
+      const nm = chordDisplayName(next.chord);
+      ctx.font = "bold 16px system-ui, sans-serif";
+      const nmW = ctx.measureText(nm).width;
+      ctx.fillStyle = this.chordColor(next.chord);
+      ctx.fillText(nm, W - 8, 30);
+      ctx.fillStyle = "#4a5568";
+      ctx.font = "12px system-ui, sans-serif";
+      ctx.fillText("次 ", W - 8 - nmW, 30);
+    }
+    ctx.textAlign = "center";
+
+    // 指板（木の色）と、流れてくる場所（暗い色）
+    ctx.fillStyle = "#f7e9d7";
+    ctx.fillRect(0, top, hitX, bottom - top);
+    ctx.fillStyle = "#1f2433";
+    ctx.fillRect(hitX, top - chordLaneH, W - hitX, bottom - top + chordLaneH);
+
+    // コードの帯（右から流れてくる。色はコードごと）
+    for (let i = 0; i < this.chords.length; i++) {
+      const c = this.chords[i];
+      const end = i + 1 < this.chords.length ? this.chords[i + 1].start : c.start + 4000;
+      if (end < now || c.start > now + windowMs) continue;
+      const x1 = Math.max(tx(c.start), hitX);
+      const x2 = Math.min(tx(end), W);
+      if (x2 - x1 < 2) continue;
+      ctx.fillStyle = this.chordColor(c.chord);
+      roundRect(ctx, x1 + 1, top - chordLaneH + 3, x2 - x1 - 2, chordLaneH - 6, 5);
+      ctx.fill();
+      if (x2 - x1 > 22) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x1, top - chordLaneH, x2 - x1, chordLaneH);
+        ctx.clip();
+        ctx.fillStyle = "#fff";
+        ctx.font = "bold 12px system-ui, sans-serif";
+        ctx.textAlign = "left";
+        ctx.fillText(chordDisplayName(c.chord), x1 + 6, top - chordLaneH / 2);
+        ctx.restore();
+        ctx.textAlign = "center";
+      }
+    }
+
+    // 弦の名前、弦、フレット
+    ctx.font = "12px system-ui, sans-serif";
+    UKE_STRINGS.forEach((st, i) => {
+      ctx.fillStyle = "#4a5568";
+      ctx.fillText(`${4 - i} ${st.label}`, labelW / 2, yOf(i) - 7);
+      ctx.font = "10px system-ui, sans-serif";
+      ctx.fillText(`(${st.name})`, labelW / 2, yOf(i) + 8);
+      ctx.font = "12px system-ui, sans-serif";
+      ctx.fillStyle = "#718096";
+      ctx.fillRect(labelW, yOf(i) - 1, hitX - labelW, 2);
+      ctx.fillStyle = "rgba(255,255,255,0.18)";
+      ctx.fillRect(hitX, yOf(i) - 1, W - hitX, 2);
+    });
+    ctx.fillStyle = "#4a5568";
+    ctx.fillRect(nutX - 3, top + 4, 5, bottom - top - 8); // ナット
+    ctx.fillStyle = "#a0aec0";
+    for (let f = 1; f <= this.maxFret; f++) ctx.fillRect(nutX + f * fretW - 1, top + 4, 2, bottom - top - 8);
+    ctx.fillStyle = "#718096";
+    ctx.font = "10px system-ui, sans-serif";
+    ctx.fillText("開放", fretX(0), bottom + fretNumH / 2);
+    for (let f = 1; f <= this.maxFret; f++) ctx.fillText(String(f), fretX(f), bottom + fretNumH / 2);
+
+    // メロディの棒（右から流れてくる。中にフレット番号）
     let sounding = null;
+    const barH = Math.min(40, laneH * 0.62);
     for (const n of this.melody) {
-      if (n.end < now || n.start > now + UKE_FALL_MS) continue;
-      const top = Math.max(yOf(n.end), -4);
-      const bottom = Math.min(yOf(n.start), fallH);
-      if (bottom - top <= 0) continue;
+      if (n.end < now || n.start > now + windowMs) continue;
       const on = n.start <= now;
       if (on) sounding = n;
+      const x1 = Math.max(tx(n.start), hitX);
+      const x2 = Math.min(tx(n.end), W);
+      if (x2 - x1 <= 0) continue;
       ctx.fillStyle = on ? "#fbd38d" : "#ed8936";
-      roundRect(ctx, laneW * n.string + 6, top, laneW - 12, bottom - top, 6);
+      roundRect(ctx, x1, yOf(n.string) - barH / 2, x2 - x1, barH, 6);
       ctx.fill();
-      if (bottom - top > 14) {
+      if (x2 - x1 > 12) {
         ctx.fillStyle = "#1a202c";
         ctx.font = "bold 13px system-ui, sans-serif";
-        ctx.fillText(String(n.fret), xOf(n.string), bottom - 9);
+        ctx.fillText(String(n.fret), Math.min(x1 + 9, x2 - 6), yOf(n.string));
       }
     }
-    ctx.fillStyle = "rgba(251, 211, 141, 0.9)";
-    ctx.fillRect(0, fallH - 2, LW, 2);
+    ctx.fillStyle = "rgba(251, 211, 141, 0.95)";
+    ctx.fillRect(hitX - 1, top - chordLaneH, 3, bottom - top + chordLaneH); // 弾くタイミングの線
 
-    // 指板（上が 0 フレット。横に並ぶ 4 本の線が弦）
-    const { cur, next } = this.chordAt(now);
-    const nutY = fallH + 34;
-    const fretH = (neckH - 34 - 10) / this.maxFret;
-    ctx.fillStyle = "#f7e9d7";
-    ctx.fillRect(0, fallH, LW, neckH);
-    ctx.fillStyle = "#4a5568";
-    ctx.fillRect(xOf(0) - 4, nutY - 3, xOf(3) - xOf(0) + 8, 4); // ナット
-    ctx.fillStyle = "#a0aec0";
-    for (let f = 1; f <= this.maxFret; f++) ctx.fillRect(xOf(0), nutY + f * fretH, xOf(3) - xOf(0), 2);
-    ctx.fillStyle = "#718096";
-    for (let s = 0; s < 4; s++) ctx.fillRect(xOf(s) - 1, nutY, 2, this.maxFret * fretH);
-    ctx.font = "10px system-ui, sans-serif";
-    ctx.fillStyle = "#718096";
-    for (let f = 1; f <= this.maxFret; f++) ctx.fillText(String(f), 10, nutY + (f - 0.5) * fretH);
-    UKE_STRINGS.forEach((s, i) => ctx.fillText(`${s.label}(${s.name})`, xOf(i), fallH + 9));
-
-    const dot = (s, fret, color, r, ring) => {
-      const y = fret === 0 ? nutY - 11 : nutY + (fret - 0.5) * fretH;
-      if (fret === 0) r = Math.min(r, 7);
-      ctx.beginPath();
-      ctx.arc(xOf(s), y, r, 0, Math.PI * 2);
-      if (ring || fret === 0) {
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 3;
-        ctx.stroke();
-      } else {
-        ctx.fillStyle = color;
-        ctx.fill();
-      }
-    };
-    // 今のコードの押さえ方（青）
-    if (cur) ukuleleShape(cur.chord).forEach((f, s) => dot(s, f, "rgba(49,130,206,0.55)", Math.min(9, fretH * 0.32)));
-    // 今鳴っているメロディの場所（オレンジ）
+    // 今のコードの押さえ方（コードの色）
+    const r = Math.max(5, Math.min(16, laneH * 0.3, fretW * 0.36));
+    if (cur) {
+      const color = this.chordColor(cur.chord);
+      ukuleleShape(cur.chord).forEach((f, s) => {
+        ctx.beginPath();
+        ctx.arc(fretX(f), yOf(s), f === 0 ? r * 0.75 : r, 0, Math.PI * 2);
+        if (f === 0) {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 3;
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = color;
+          ctx.fill();
+        }
+      });
+    }
+    // 今鳴っているメロディの場所（オレンジ。白いふち）
     if (sounding) {
-      dot(sounding.string, sounding.fret, "#dd6b20", Math.min(12, fretH * 0.42));
-      if (sounding.fret > 0) {
-        ctx.fillStyle = "#fff";
-        ctx.font = "bold 11px system-ui, sans-serif";
-        ctx.fillText(String(sounding.fret), xOf(sounding.string), nutY + (sounding.fret - 0.5) * fretH);
-      }
-    }
-
-    // 右側：今のコードと次のコード
-    const px = LW;
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(px, 0, panelW, H);
-    ctx.fillStyle = "#e2e8f0";
-    ctx.fillRect(px, 0, 1, H);
-    ctx.textAlign = "center";
-    ctx.fillStyle = "#4a5568";
-    ctx.font = "11px system-ui, sans-serif";
-    ctx.fillText(this.estimated ? "コード（音から推定）" : "コード", px + panelW / 2, 12);
-    ctx.fillStyle = "#4a5568";
-    ctx.font = "11px system-ui, sans-serif";
-    if (panelW >= H * 0.8) {
-      // 横長（スマホの横画面など）：今のコードと次のコードを横に並べる
-      const half = panelW / 2;
-      ctx.fillText("次", px + half + half / 2, 30);
-      drawChordBox(ctx, cur && cur.chord, px + 6, 24, half - 6, H - 30, true);
-      drawChordBox(ctx, next && next.chord, px + half + half * 0.1, 40, half * 0.8, H - 46, false);
-    } else {
-      const bigH = H * 0.5;
-      drawChordBox(ctx, cur && cur.chord, px + 8, 24, panelW - 16, bigH, true);
-      ctx.fillStyle = "#4a5568";
-      ctx.font = "11px system-ui, sans-serif";
-      ctx.fillText("次", px + panelW / 2, 24 + bigH + 12);
-      drawChordBox(ctx, next && next.chord, px + panelW * 0.2, 24 + bigH + 22, panelW * 0.6, H - (24 + bigH + 22) - 6, false);
-    }
-  }
-}
-
-// コード名と押さえ方の図（縦に 4 本の弦、横線がフレット）を描く
-function drawChordBox(ctx, chord, x, y, w, h, big) {
-  if (!chord) return;
-  const name = chordDisplayName(chord);
-  const shape = ukuleleShape(chord);
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillStyle = big ? "#2b6cb0" : "#4a5568";
-  ctx.font = `bold ${big ? 22 : 15}px system-ui, sans-serif`;
-  ctx.fillText(name, x + w / 2, y + (big ? 12 : 8));
-
-  const top = y + (big ? 46 : 32); // コード名の下に、開放弦の丸を描く余白をとる
-  const pressed = shape.filter((f) => f > 0);
-  const base = pressed.length && Math.max(...pressed) > 5 ? Math.min(...pressed) : 1; // 高い位置なら開始フレットをずらす
-  const rows = 4;
-  const gw = Math.min(w * 0.8, (h - (top - y) - 8) * 0.75);
-  const gh = Math.max(20, Math.min(h - (top - y) - 8, gw * 1.3));
-  const gx = x + (w - gw) / 2;
-  const sx = gw / 3;
-  const fh = gh / rows;
-  ctx.strokeStyle = "#4a5568";
-  ctx.lineWidth = 1;
-  for (let s = 0; s < 4; s++) {
-    ctx.beginPath();
-    ctx.moveTo(gx + s * sx, top);
-    ctx.lineTo(gx + s * sx, top + gh);
-    ctx.stroke();
-  }
-  for (let r = 0; r <= rows; r++) {
-    ctx.lineWidth = r === 0 && base === 1 ? 4 : 1;
-    ctx.beginPath();
-    ctx.moveTo(gx, top + r * fh);
-    ctx.lineTo(gx + gw, top + r * fh);
-    ctx.stroke();
-  }
-  if (base > 1) {
-    ctx.fillStyle = "#4a5568";
-    ctx.font = "10px system-ui, sans-serif";
-    ctx.fillText(`${base}`, gx - 10, top + fh / 2);
-  }
-  const r = Math.min(sx, fh) * 0.32;
-  shape.forEach((f, s) => {
-    const cx = gx + s * sx;
-    if (f === 0) {
-      ctx.strokeStyle = "#2b6cb0";
-      ctx.lineWidth = 1.5;
+      const x = fretX(sounding.fret);
+      const y = yOf(sounding.string);
       ctx.beginPath();
-      const or = Math.min(r * 0.8, big ? 6 : 4.5);
-      ctx.arc(cx, top - or - 4, or, 0, Math.PI * 2);
-      ctx.stroke();
-    } else {
-      ctx.fillStyle = "#2b6cb0";
-      ctx.beginPath();
-      ctx.arc(cx, top + (f - base + 0.5) * fh, r, 0, Math.PI * 2);
+      ctx.arc(x, y, r * 1.15, 0, Math.PI * 2);
+      ctx.fillStyle = "#dd6b20";
       ctx.fill();
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 11px system-ui, sans-serif";
+      ctx.fillText(String(sounding.fret), x, y);
     }
-  });
+  }
 }
+
+// コードの色（メロディのオレンジと見分けやすい色）
+const CHORD_COLORS = ["#3182ce", "#38a169", "#805ad5", "#d53f8c", "#319795", "#5a67d8", "#975a16", "#2c5282"];
