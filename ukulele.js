@@ -1,7 +1,7 @@
 // ウクレレ（ハイG：4弦から ソ・ド・ミ・ラ = G4 C4 E4 A4）の表示。
 // ウクレレを構えたときの向き（左がヘッド、上が 4弦）で、指板 1 つにまとめて表示する。
 // ・メロディ：弾く弦の上を「フレット番号」の棒が右から流れてきて、指板で押さえる場所がオレンジで光る
-// ・コード：押さえ方のフレット番号が、コードごとの色で弦の上段を流れてくる（メロディは下段・オレンジ）。指板にも今のコードを出す
+// ・コード：押さえ方のフレット番号が、青い棒で弦の上を流れてくる（開放弦は流さない。メロディと重なるところはメロディだけ）。指板には今のコードをコードごとの色で出す
 // コード名は楽譜に書かれたもの（C、Am など）を使い、書かれていなければ音から推定する。
 
 const UKE_STRINGS = [
@@ -226,6 +226,7 @@ class UkuleleView {
     this.melody = [];
     this.chords = [];
     this.estimated = false;
+    this.chordBars = [];
     this.chordColors = new Map();
     this.maxFret = 5;
   }
@@ -258,6 +259,7 @@ class UkuleleView {
       const name = chordDisplayName(c.chord);
       if (!this.chordColors.has(name)) this.chordColors.set(name, CHORD_COLORS[this.chordColors.size % CHORD_COLORS.length]);
     }
+    this.chordBars = chordBarsWithoutMelody(this.chords, this.melody);
     const frets = this.melody.map((n) => n.fret).concat(this.chords.flatMap((c) => ukuleleShape(c.chord)));
     this.maxFret = Math.min(12, Math.max(5, ...frets));
   }
@@ -398,16 +400,17 @@ class UkuleleView {
     ctx.fillText("開放", fretX(0), bottom + fretNumH / 2);
     for (let f = 1; f <= this.maxFret; f++) ctx.fillText(String(f), fretX(f), bottom + fretNumH / 2);
 
-    // 弦ごとに 2 段：上の段がコード（コードの色）、下の段がメロディ（オレンジ）。中にフレット番号
-    const barH = Math.max(10, Math.min(24, laneH * 0.4));
-    const fontPx = Math.max(9, Math.min(13, barH - 2));
-    const bar = (s, t1, t2, upper, fill, text, textColor) => {
+    // 弦の上を流れる棒は 2 種類：コード（青）とメロディ（オレンジ）。中にフレット番号
+    // 開放弦（0）のコードの音は流さない。同じ弦でメロディと重なるところはメロディだけを流す
+    const barH = Math.max(12, Math.min(40, laneH * 0.62));
+    const fontPx = Math.max(10, Math.min(14, barH - 3));
+    const bar = (s, t1, t2, fill, text, textColor) => {
       const x1 = Math.max(tx(t1), hitX);
       const x2 = Math.min(tx(t2), W);
       if (x2 - x1 <= 0) return;
-      const y = upper ? yOf(s) - barH - 1 : yOf(s) + 1;
+      const y = yOf(s) - barH / 2;
       ctx.fillStyle = fill;
-      roundRect(ctx, x1, y, x2 - x1, barH, Math.min(5, barH / 2));
+      roundRect(ctx, x1, y, x2 - x1, barH, Math.min(6, barH / 2));
       ctx.fill();
       if (x2 - x1 > 12) {
         ctx.fillStyle = textColor;
@@ -415,24 +418,17 @@ class UkuleleView {
         ctx.fillText(text, Math.min(x1 + 8, x2 - 6), y + barH / 2 + 0.5);
       }
     };
-    // コード（その間ずっと押さえておく形）
-    for (let i = 0; i < this.chords.length; i++) {
-      const c = this.chords[i];
-      const end = (i + 1 < this.chords.length ? this.chords[i + 1].start : c.start + 4000) - 30;
-      if (end < now || c.start > now + windowMs) continue;
-      const on = c.start <= now;
-      const color = this.chordColor(c.chord);
-      // 鳴っている間は、メロディと同じように明るい色にする
-      const fill = on ? lighten(color, 0.45) : color;
-      ukuleleShape(c.chord).forEach((f, s) => bar(s, c.start, end, true, fill, String(f), on ? "#1a202c" : "#fff"));
+    for (const b of this.chordBars) {
+      if (b.end < now || b.start > now + windowMs) continue;
+      const on = b.start <= now;
+      bar(b.string, b.start, b.end, on ? "#bee3f8" : CHORD_FLOW_COLOR, String(b.fret), on ? "#1a202c" : "#fff");
     }
-    // メロディ
     let sounding = null;
     for (const n of this.melody) {
       if (n.end < now || n.start > now + windowMs) continue;
       const on = n.start <= now;
       if (on) sounding = n;
-      bar(n.string, n.start, n.end, false, on ? "#fbd38d" : "#ed8936", String(n.fret), "#1a202c");
+      bar(n.string, n.start, n.end, on ? "#fbd38d" : "#ed8936", String(n.fret), "#1a202c");
     }
     ctx.fillStyle = "rgba(251, 211, 141, 0.95)";
     ctx.fillRect(hitX - 1, top - chordLaneH, 3, bottom - top + chordLaneH); // 弾くタイミングの線
@@ -472,11 +468,34 @@ class UkuleleView {
   }
 }
 
-/** "#rrggbb" の色を白に近づける（amount: 0〜1） */
-function lighten(hex, amount) {
-  const n = parseInt(hex.slice(1), 16);
-  const mix = (v) => Math.round(v + (255 - v) * amount);
-  return `rgb(${mix(n >> 16)}, ${mix((n >> 8) & 255)}, ${mix(n & 255)})`;
+// 流れてくるコードの棒の色（メロディのオレンジと区別する）
+const CHORD_FLOW_COLOR = "#3182ce";
+
+/**
+ * 弦の上を流れるコードの棒を作る。開放弦（0）は除き、同じ弦でメロディが鳴っている間は切り取る
+ * 戻り値：[{ string, fret, start, end }]
+ */
+function chordBarsWithoutMelody(chords, melody) {
+  const bars = [];
+  chords.forEach((c, i) => {
+    const end = (i + 1 < chords.length ? chords[i + 1].start : c.start + 4000) - 30;
+    ukuleleShape(c.chord).forEach((fret, string) => {
+      if (fret === 0) return;
+      let pieces = [[c.start, end]];
+      for (const n of melody) {
+        if (n.string !== string || n.end <= c.start || n.start >= end) continue;
+        pieces = pieces.flatMap(([a, b]) => {
+          if (n.end <= a || n.start >= b) return [[a, b]];
+          const out = [];
+          if (n.start - 20 > a) out.push([a, n.start - 20]);
+          if (n.end + 20 < b) out.push([n.end + 20, b]);
+          return out;
+        });
+      }
+      for (const [a, b] of pieces) if (b - a >= 60) bars.push({ string, fret, start: a, end: b });
+    });
+  });
+  return bars;
 }
 
 // コードの色（メロディのオレンジと見分けやすい色）
