@@ -60,7 +60,9 @@ let tempoDebounce = 0;
 const roll = new FallingNotes(els.roll, () => keyEls);
 const uke = new UkuleleView(els.uke);
 uke.hintMode = ["off", "ring", "shrink"].includes(localStorage.getItem("ukeHint")) ? localStorage.getItem("ukeHint") : "off";
-let instrument = localStorage.getItem("instrument") === "ukulele" ? "ukulele" : "piano";
+let instrument = ["ukulele", "guitar"].includes(localStorage.getItem("instrument")) ? localStorage.getItem("instrument") : "piano";
+// ウクレレとギターは同じ表示（指板と、弦の上を流れるフレット番号）を使う
+const isFretted = () => instrument === "ukulele" || instrument === "guitar";
 let keyHeight = 150;
 
 // ---------- 楽譜 ----------
@@ -107,13 +109,13 @@ function prepareRoll() {
 
 // 今の楽器の表示（ピアノの落ちてくるノーツ、またはウクレレ）に、楽譜と速さを渡す
 function setTunes(qpm) {
-  if (instrument === "ukulele") uke.setTune(visualObj, qpm);
+  if (isFretted()) uke.setTune(visualObj, qpm);
   else roll.setTune(visualObj, qpm);
 }
 
 // 時刻 now の画面を描く
 function drawFrame(now) {
-  if (instrument === "ukulele") {
+  if (isFretted()) {
     uke.draw(now);
   } else {
     roll.draw(now);
@@ -123,8 +125,9 @@ function drawFrame(now) {
 
 // ピアノとウクレレを切り替える
 function applyInstrument() {
-  document.body.classList.toggle("ukulele", instrument === "ukulele");
-  document.body.classList.toggle("piano", instrument !== "ukulele");
+  if (isFretted()) uke.setInstrument(instrument);
+  document.body.classList.toggle("ukulele", isFretted());
+  document.body.classList.toggle("piano", !isFretted());
   els.instrument.value = instrument;
   localStorage.setItem("instrument", instrument);
   fitHeights();
@@ -349,7 +352,8 @@ async function createSynth(qpm) {
     millisecondsPerMeasure: visualObj.millisecondsPerMeasure(qpm),
     // 0 = アコースティックピアノ、24 = ナイロン弦ギター（ウクレレに近い音。ウクレレの音色はないため）
     // chordsOff: コード名（"C" など）から伴奏を自動で足さない（左手のパートと重なるため）
-    options: { program: instrument === "ukulele" ? 24 : 0, chordsOff: true },
+    // 25 = アコースティックギター（スチール弦）
+    options: { program: instrument === "ukulele" ? 24 : instrument === "guitar" ? 25 : 0, chordsOff: true },
   });
   await s.prime();
   return s;

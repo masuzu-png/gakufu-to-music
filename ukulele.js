@@ -10,9 +10,38 @@ const UKE_STRINGS = [
   { name: "E", label: "ミ", midi: 64 }, // 2弦
   { name: "A", label: "ラ", midi: 69 }, // 1弦
 ];
-const UKE_LOWEST = 60; // ハイG で出せる一番低い音（C4）
-const UKE_HIGHEST = 81; // 1弦 12 フレット（A5）
 const UKE_FALL_MS = 3000;
+
+// ギター（標準の調弦：6弦から ミ・ラ・レ・ソ・シ・ミ = E2 A2 D3 G3 B3 E4）
+const GUITAR_STRINGS = [
+  { name: "E", label: "ミ", midi: 40 }, // 6弦
+  { name: "A", label: "ラ", midi: 45 }, // 5弦
+  { name: "D", label: "レ", midi: 50 }, // 4弦
+  { name: "G", label: "ソ", midi: 55 }, // 3弦
+  { name: "B", label: "シ", midi: 59 }, // 2弦
+  { name: "E", label: "ミ", midi: 64 }, // 1弦
+];
+
+// ギターのよく使う押さえ方（6弦→1弦のフレット。-1 は弾かない弦 ×）。ここにないものは自動で探す
+const GUITAR_SHAPES = {
+  C: [-1, 3, 2, 0, 1, 0], C7: [-1, 3, 2, 3, 1, 0], Cmaj7: [-1, 3, 2, 0, 0, 0], Cm: [-1, 3, 5, 5, 4, 3], Cadd9: [-1, 3, 2, 0, 3, 0],
+  D: [-1, -1, 0, 2, 3, 2], Dm: [-1, -1, 0, 2, 3, 1], D7: [-1, -1, 0, 2, 1, 2], Dm7: [-1, -1, 0, 2, 1, 1], Dsus4: [-1, -1, 0, 2, 3, 3],
+  E: [0, 2, 2, 1, 0, 0], Em: [0, 2, 2, 0, 0, 0], E7: [0, 2, 0, 1, 0, 0], Em7: [0, 2, 0, 0, 0, 0], Esus4: [0, 2, 2, 2, 0, 0],
+  F: [1, 3, 3, 2, 1, 1], Fm: [1, 3, 3, 1, 1, 1], F7: [1, 3, 1, 2, 1, 1], Fmaj7: [-1, -1, 3, 2, 1, 0],
+  "F#m": [2, 4, 4, 2, 2, 2], "F#7": [2, 4, 2, 3, 2, 2],
+  G: [3, 2, 0, 0, 0, 3], G7: [3, 2, 0, 0, 0, 1], Gm: [3, 5, 5, 3, 3, 3], Gmaj7: [3, 2, 0, 0, 0, 2],
+  A: [-1, 0, 2, 2, 2, 0], Am: [-1, 0, 2, 2, 1, 0], A7: [-1, 0, 2, 0, 2, 0], Am7: [-1, 0, 2, 0, 1, 0], Amaj7: [-1, 0, 2, 1, 2, 0], Asus4: [-1, 0, 2, 2, 3, 0],
+  Bb: [-1, 1, 3, 3, 3, 1], B7: [-1, 2, 1, 2, 0, 2], Bm: [-1, 2, 4, 4, 3, 2], Bm7: [-1, 2, 0, 2, 0, 2],
+  // セーハ（人差し指で全部の弦を押さえる）の形
+  B: [-1, 2, 4, 4, 4, 2], Bbm: [-1, 1, 3, 3, 2, 1], Bb7: [-1, 1, 3, 1, 3, 1],
+  "C#": [-1, 4, 6, 6, 6, 4], "C#m": [-1, 4, 6, 6, 5, 4], "C#7": [-1, 4, 6, 4, 6, 4], "C#m7": [-1, 4, 6, 4, 5, 4],
+  Eb: [-1, 6, 8, 8, 8, 6], Ebm: [-1, 6, 8, 8, 7, 6], Eb7: [-1, 6, 8, 6, 8, 6],
+  "F#": [2, 4, 4, 3, 2, 2], "F#m7": [2, 4, 2, 2, 2, 2], Fm7: [1, 3, 1, 1, 1, 1],
+  Ab: [4, 6, 6, 5, 4, 4], Abm: [4, 6, 6, 4, 4, 4], Ab7: [4, 6, 4, 5, 4, 4], "G#m": [4, 6, 6, 4, 4, 4], "G#m7": [4, 6, 4, 4, 4, 4],
+  Gm7: [3, 5, 3, 3, 3, 3], Cm7: [-1, 3, 5, 3, 4, 3], Dmaj7: [-1, -1, 0, 2, 2, 2],   Bbmaj7: [-1, 1, 3, 2, 3, 1], Ebmaj7: [-1, 6, 8, 7, 8, 6], Abmaj7: [4, 6, 5, 5, 4, 4],
+  Csus4: [-1, 3, 3, 0, 1, 1], Gsus4: [3, 3, 0, 0, 1, 3], E9: [0, 2, 0, 1, 0, 2],
+};
+
 
 // ---------- コード ----------
 
@@ -56,6 +85,13 @@ const UKE_SHAPES = {
   Cadd9: [0, 2, 0, 3], Csus4: [0, 0, 1, 3], Dsus4: [0, 2, 3, 0], Gsus4: [0, 2, 3, 3], Asus4: [2, 2, 0, 0],
 };
 
+// 弦楽器ごとの設定。shift はメロディの高さの調整（ギターは楽譜より 1 オクターブ低く弾く楽器なので -12）
+const FRETTED = {
+  ukulele: { strings: UKE_STRINGS, shapes: UKE_SHAPES, lowest: 60, highest: 81, shift: 0 },
+  guitar: { strings: GUITAR_STRINGS, shapes: GUITAR_SHAPES, lowest: 40, highest: 76, shift: -12 },
+};
+let fretted = null; // 今の楽器（UkuleleView.setInstrument で決める）
+
 /** "F#m7"、"Bbmaj7"、"C/G" などを { root: 0〜11, quality } に分ける。読めなければ null */
 function parseChordName(name) {
   const m = String(name).trim().match(/^([A-G])([#♯b♭]?)([^/]*)/);
@@ -94,10 +130,15 @@ function chordDisplayName({ root, quality }) {
 
 const shapeCache = new Map();
 
-/** コードのウクレレの押さえ方（4 本のフレット）を返す */
+/** コードの押さえ方（弦ごとのフレット。-1 は弾かない弦）を、今の楽器（ウクレレかギター）で返す */
 function ukuleleShape(chord) {
   const key = chordDisplayName(chord);
-  if (UKE_SHAPES[key]) return UKE_SHAPES[key];
+  if (fretted.shapes[key]) return fretted.shapes[key];
+  if (fretted.strings === GUITAR_STRINGS) {
+    const gkey = "guitar:" + key;
+    if (!shapeCache.has(gkey)) shapeCache.set(gkey, findGuitarShape(chord));
+    return shapeCache.get(gkey);
+  }
   if (shapeCache.has(key)) return shapeCache.get(key);
   const shape = findShape(chord);
   shapeCache.set(key, shape);
@@ -130,6 +171,48 @@ function findShape({ root, quality }) {
           }
         }
   return best || [0, 0, 0, 0];
+}
+
+// ギターの押さえ方を探す：低い弦から最大 2 本まで弾かない弦（×）にしてよい。一番低い音はルート（根音）にする
+function findGuitarShape({ root, quality }) {
+  const intervals = CHORD_INTERVALS[quality] || CHORD_INTERVALS[""];
+  const tones = new Set(intervals.map((i) => (root + i) % 12));
+  const needed = new Set(tones);
+  if (intervals.length >= 5) needed.delete((root + 7) % 12);
+  let best = null;
+  let bestScore = Infinity;
+  for (let muted = 0; muted <= 2; muted++) {
+    const n = 6 - muted;
+    // 押さえる位置の範囲（base〜base+3）を 0〜9 フレットの間で動かして探す
+    for (let base = 1; base <= 9; base++) {
+      const opts = [0, base, base + 1, base + 2, base + 3];
+      const total = Math.pow(5, n);
+      for (let k = 0; k < total; k++) {
+        const frets = [];
+        let x = k;
+        for (let i = 0; i < n; i++) { frets.push(opts[x % 5]); x = Math.floor(x / 5); }
+        const pitches = frets.map((f, i) => GUITAR_STRINGS[muted + i].midi + f);
+        if (pitches[0] % 12 !== root) continue;
+        const pcs = pitches.map((p) => p % 12);
+        if (pcs.some((pc) => !tones.has(pc))) continue;
+        if ([...needed].some((pc) => !pcs.includes(pc))) continue;
+        const pressed = frets.filter((f) => f > 0);
+        const minP = pressed.length ? Math.min(...pressed) : 0;
+        // 一番低いフレットを人差し指でまとめて押さえる（セーハ）とみなし、残りの指は 3 本まで
+        const others = pressed.filter((f) => f > minP).length;
+        if (others > 3) continue;
+        const opens = frets.filter((f) => f === 0).length;
+        const maxP = pressed.length ? Math.max(...pressed) : 0;
+        // 押さえる位置が低いほど、指の広がりが狭いほど、開放弦が高い位置の押さえ方と混ざらないほど良い
+        const score = muted * 0.8 + minP * 1.2 + (maxP - minP) * 0.8 + pressed.length * 0.3 + (minP >= 3 ? opens * 1.5 : 0);
+        if (score < bestScore) {
+          bestScore = score;
+          best = [...Array(muted).fill(-1), ...frets];
+        }
+      }
+    }
+  }
+  return best || [-1, -1, -1, -1, -1, -1];
 }
 
 // ---------- 楽譜から、メロディとコードを取り出す ----------
@@ -204,12 +287,12 @@ function ukuleleMelody(trackNotes) {
   return [...byStart.values()]
     .sort((a, b) => a.start - b.start)
     .map((n) => {
-      let p = n.pitch;
-      while (p < UKE_LOWEST) p += 12; // 低すぎる音はオクターブ上げる
-      while (p > UKE_HIGHEST) p -= 12; // 高すぎる音はオクターブ下げる
+      let p = n.pitch + fretted.shift;
+      while (p < fretted.lowest) p += 12; // 低すぎる音はオクターブ上げる
+      while (p > fretted.highest) p -= 12; // 高すぎる音はオクターブ下げる
       // 一番低いフレットで弾ける弦を選ぶ
       let best = null;
-      UKE_STRINGS.forEach((s, i) => {
+      fretted.strings.forEach((s, i) => {
         const fret = p - s.midi;
         if (fret >= 0 && fret <= 12 && (!best || fret < best.fret)) best = { string: i, fret };
       });
@@ -232,6 +315,13 @@ class UkuleleView {
     this.beatMs = 500;
     // 次に押さえる場所の予告："off"（出さない）、"ring"（輪で予告）、"shrink"（輪が縮んでタイミングも知らせる）
     this.hintMode = "off";
+    this.setInstrument("ukulele");
+  }
+
+  /** "ukulele" か "guitar" */
+  setInstrument(name) {
+    this.instrumentName = name;
+    fretted = FRETTED[name] || FRETTED.ukulele;
   }
 
   setTune(visualObj, qpm) {
@@ -348,9 +438,10 @@ class UkuleleView {
     const chordLaneH = 26;
     const fretNumH = 16;
     const top = headerH + chordLaneH;
-    const laneH = Math.min(120, (H - top - fretNumH) / 4);
-    const yOf = (s) => top + laneH * (3 - s) + laneH / 2; // TAB 譜と同じ並び：上が 1弦（ラ）、下が 4弦（ソ）
-    const bottom = top + laneH * 4;
+    const nStr = fretted.strings.length;
+    const laneH = Math.min(120, (H - top - fretNumH) / nStr);
+    const yOf = (s) => top + laneH * (nStr - 1 - s) + laneH / 2; // TAB 譜と同じ並び：上が 1弦、下が一番太い弦
+    const bottom = top + laneH * nStr;
 
     const labelW = 46;
     const openW = Math.max(18, Math.min(34, W * 0.05));
@@ -427,11 +518,17 @@ class UkuleleView {
 
     // 弦の名前、弦、フレット
     ctx.font = "12px system-ui, sans-serif";
-    UKE_STRINGS.forEach((st, i) => {
+    fretted.strings.forEach((st, i) => {
       ctx.fillStyle = "#4a5568";
-      ctx.fillText(`${4 - i} ${st.label}`, labelW / 2, yOf(i) - 7);
-      ctx.font = "10px system-ui, sans-serif";
-      ctx.fillText(`(${st.name})`, labelW / 2, yOf(i) + 8);
+      if (laneH >= 30) {
+        ctx.fillText(`${nStr - i} ${st.label}`, labelW / 2, yOf(i) - 7);
+        ctx.font = "10px system-ui, sans-serif";
+        ctx.fillText(`(${st.name})`, labelW / 2, yOf(i) + 8);
+      } else {
+        // 弦の間が狭いとき（ギターの横画面など）は 1 行にまとめる
+        ctx.font = `${Math.max(9, Math.min(12, laneH - 4))}px system-ui, sans-serif`;
+        ctx.fillText(`${nStr - i} ${st.label}`, labelW / 2, yOf(i));
+      }
       ctx.font = "12px system-ui, sans-serif";
       ctx.fillStyle = "#718096";
       ctx.fillRect(labelW, yOf(i) - 1, hitX - labelW, 2);
@@ -489,6 +586,15 @@ class UkuleleView {
       const color = this.chordColor(cur.chord);
       ctx.globalAlpha = 0.5; // コードの印は透けた薄い色にして、メロディの印を目立たせる
       ukuleleShape(cur.chord).forEach((f, s) => {
+        if (f < 0) {
+          // 弾かない弦（ギター）は、開放の位置に × を出す
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = "#c53030";
+          ctx.font = `bold ${Math.max(11, Math.min(16, laneH * 0.6))}px system-ui, sans-serif`;
+          ctx.fillText("×", fretX(0), yOf(s));
+          ctx.globalAlpha = 0.5;
+          return;
+        }
         if (f === 0) return; // 開放弦の丸は出さない（押さえる場所だけを表示する）
         ctx.beginPath();
         ctx.arc(fretX(f), yOf(s), r, 0, Math.PI * 2);
@@ -534,7 +640,7 @@ function chordBarsWithoutMelody(chords, melody) {
   chords.forEach((c, i) => {
     const end = (i + 1 < chords.length ? chords[i + 1].start : c.start + 4000) - 30;
     ukuleleShape(c.chord).forEach((fret, string) => {
-      if (fret === 0) return;
+      if (fret <= 0) return; // 開放弦と弾かない弦は流さない
       let pieces = [[c.start, end]];
       for (const n of melody) {
         if (n.string !== string || n.end <= c.start || n.start >= end) continue;
@@ -562,29 +668,41 @@ function drawMiniChord(ctx, chord, color, x, y, w, h) {
   const maxF = pressed.length ? Math.max(...pressed) : 0;
   const base = maxF > 4 ? Math.min(...pressed) : 1; // 1〜4 フレットに収まらなければ、始まりをずらす
   const cols = Math.max(4, maxF - base + 1);
-  const labelW = base > 1 ? 12 : 0;
+  const labelW = (base > 1 ? 12 : 0) + (shape.includes(-1) ? 9 : 0); // 始まりのフレット番号と × の場所
   const gx = x + labelW;
   const gw = w - labelW;
   const colW = gw / cols;
-  const rowH = h / 4;
-  const yOf = (s) => y + rowH * (3 - s) + rowH / 2;
+  const nStr = shape.length;
+  const rowH = h / nStr;
+  const yOf = (s) => y + rowH * (nStr - 1 - s) + rowH / 2;
   ctx.fillStyle = "#fff";
   ctx.fillRect(x, y, w, h);
   // 弦（横線）とフレット（縦線）
   ctx.fillStyle = "#a0aec0";
-  for (let s = 0; s < 4; s++) ctx.fillRect(gx, yOf(s) - 0.5, gw, 1);
+  for (let s = 0; s < nStr; s++) ctx.fillRect(gx, yOf(s) - 0.5, gw, 1);
   for (let c = 1; c <= cols; c++) ctx.fillRect(gx + c * colW - 0.5, y + 2, 1, h - 4);
   ctx.fillStyle = "#4a5568";
   ctx.fillRect(gx - 1, y + 2, base === 1 ? 3 : 1, h - 4); // ナット（ずらしたときは細い線）
   if (base > 1) {
     ctx.font = "10px system-ui, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(String(base), x + labelW / 2, y + h / 2);
+    ctx.fillText(String(base), x + 6, y + h / 2);
   }
   // 押さえる場所
   const r = Math.max(3.5, Math.min(colW, rowH) * 0.45);
   ctx.fillStyle = color;
   shape.forEach((f, s) => {
+    if (f < 0) {
+      // 弾かない弦は、ナットの左に小さな × を出す
+      ctx.save();
+      ctx.fillStyle = "#c53030";
+      ctx.font = `bold ${Math.max(8, Math.min(11, rowH))}px system-ui, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("×", gx - 5, yOf(s));
+      ctx.restore();
+      return;
+    }
     if (f === 0) return;
     ctx.beginPath();
     ctx.arc(gx + (f - base + 0.5) * colW, yOf(s), r, 0, Math.PI * 2);
