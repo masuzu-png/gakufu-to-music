@@ -28,12 +28,79 @@ function musicXmlTextToAbc(xmlText, fileName) {
   // xml2abc は jQuery で XML をたどるので、jQuery 用の XML 文書を渡す
   // noped: abcjs が読めないペダル記号は省く
   // b: 1 段に 4 小節ずつ並べる（すべてのパートで同じ位置で改行され、小節がずれない）
-  const [abc, info] = vertaal($.parseXML(xmlText), { p: "f", noped: 1, b: 4 });
+  // 速さの指定がパート 1 つにしかないと、abcjs は他のパートの速さを変えずに鳴らしてしまうので、全パートにそろえる
+  shareTempoAcrossParts(doc);
+  const [abc, info] = vertaal($.parseXML(new XMLSerializer().serializeToString(doc)), { p: "f", noped: 1, b: 4 });
   if (!abc || !/^K:/m.test(abc)) {
     console.warn(info);
     throw new Error("楽譜に変換できませんでした（音符が見つかりません）。");
   }
   return addTitleIfMissing(useNewlineBreaks(moveVoiceUnitLengths(abc)), fileName);
+}
+
+/** 要素の中の速さ（<sound tempo="...">）を返す。なければ null */
+function tempoOf(el) {
+  if (el.nodeName === "sound" && el.getAttribute("tempo")) return el.getAttribute("tempo");
+  if (el.nodeName !== "direction") return null;
+  const snd = [...el.getElementsByTagName("sound")].find((x) => x.getAttribute("tempo"));
+  return snd ? snd.getAttribute("tempo") : null;
+}
+
+/**
+ * 小節の中の要素を順にたどり、それぞれの位置（四分音符いくつ目か）を返す。
+ * divisions（四分音符 1 つの細かさ）はパートごとに続くので、state で受け渡す。
+ */
+function measureTimeline(measure, state) {
+  const items = [];
+  let pos = 0;
+  for (const el of measure.children) {
+    const name = el.nodeName;
+    if (name === "attributes") {
+      const d = el.getElementsByTagName("divisions")[0];
+      if (d) state.divisions = Number(d.textContent) || state.divisions;
+    }
+    const durEl = [...el.children].find((c) => c.nodeName === "duration");
+    const dur = durEl ? Number(durEl.textContent) / state.divisions : 0;
+    const isChordNote = name === "note" && [...el.children].some((c) => c.nodeName === "chord");
+    const isGrace = name === "note" && [...el.children].some((c) => c.nodeName === "grace");
+    items.push({ el, pos, starts: name === "note" && !isChordNote && !isGrace });
+    if (name === "note" && !isChordNote) pos += dur;
+    else if (name === "forward") pos += dur;
+    else if (name === "backup") pos -= dur;
+  }
+  return items;
+}
+
+// 速さの指定（どれかのパートにあるもの）を、同じ小節の同じ位置で、ほかのすべてのパートにも入れる
+function shareTempoAcrossParts(doc) {
+  const parts = [...doc.getElementsByTagName("part")].filter((p) => p.parentNode === doc.documentElement);
+  if (parts.length < 2) return;
+  const info = parts.map((part) => {
+    const state = { divisions: 1 };
+    return [...part.children]
+      .filter((m) => m.nodeName === "measure")
+      .map((measure) => {
+        const timeline = measureTimeline(measure, state);
+        const tempos = timeline.filter((it) => tempoOf(it.el)).map((it) => ({ pos: it.pos, tempo: tempoOf(it.el) }));
+        return { measure, timeline, tempos };
+      });
+  });
+  const count = Math.max(...info.map((m) => m.length));
+  for (let i = 0; i < count; i++) {
+    const source = info.find((p) => p[i] && p[i].tempos.length);
+    if (!source) continue;
+    for (const p of info) {
+      const target = p[i];
+      if (!target || target.tempos.length) continue;
+      for (const { pos, tempo } of source[i].tempos) {
+        const sound = doc.createElement("sound");
+        sound.setAttribute("tempo", tempo);
+        const at = target.timeline.find((it) => it.starts && it.pos >= pos - 1e-6);
+        if (at) target.measure.insertBefore(sound, at.el);
+        else target.measure.appendChild(sound);
+      }
+    }
+  }
 }
 
 // xml2abc はパートごとの基本の音の長さ（L:）を、ヘッダーのパート定義（V:）の直後に書く。

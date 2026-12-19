@@ -3,6 +3,7 @@
 
 const DO_RE_MI = ["ド", "", "レ", "", "ミ", "ファ", "", "ソ", "", "ラ", "", "シ"];
 const LEAD_IN_MS = 2000; // 再生前に、最初の音が落ちてくるまでの待ち時間
+const RESUME_LEAD_MS = 1000; // 一時停止から続けるとき、音が鳴り始めるまでの待ち時間
 // 落ちてくるノーツと鍵盤の高さは、画面の高さに合わせて決める（横画面では低くする）
 let rollHeight = 200;
 const BLACK = [false, true, false, true, false, false, true, false, true, false, true, false];
@@ -42,6 +43,9 @@ let whiteKeyCount = 0;
 let litKeys = new Set(); // 光らせている鍵盤の MIDI 番号
 let litScoreEls = [];
 let playing = false;
+let paused = false; // 一時停止中か
+let pausedMs = 0; // 一時停止した位置（その時の速さでのミリ秒）
+let pausedQpm = 0;
 let startAt = 0; // 曲の始まり（0 ミリ秒）にあたる performance.now() の値
 let frameId = 0;
 let startTimeout = 0;
@@ -234,6 +238,7 @@ function clearScoreHighlight() {
 
 async function play() {
   if (!visualObj || playing) return;
+  if (paused) return resume();
   if (!ABCJS.synth.supportsAudio()) {
     setStatus("このブラウザでは音を鳴らせません");
     return;
@@ -348,8 +353,74 @@ async function changeTempoWhilePlaying() {
   setStatus("");
 }
 
-function stop() {
+// 一時停止：今の位置を覚えて音を止める。画面（光っている鍵盤など）はそのまま残す
+function pause() {
+  if (!playing) return;
+  if (!audioStarted) {
+    // まだ鳴り始める前なら、最初に戻す
+    stop();
+    return;
+  }
+  pausedMs = Math.max(0, performance.now() - startAt);
+  pausedQpm = playQpm;
   playing = false;
+  paused = true;
+  tempoChangeId++;
+  clearTimeout(tempoDebounce);
+  cancelAnimationFrame(frameId);
+  clearTimeout(startTimeout);
+  if (synth) synth.stop();
+  if (timer) timer.stop();
+  synth = null;
+  timer = null;
+  setPlayButtons(false);
+  setStatus("一時停止中。▶ で続きから再生します");
+}
+
+// 一時停止した位置から続ける（少し前から音が落ちてくるのを見せてから鳴らす）
+async function resume() {
+  playing = true;
+  paused = false;
+  setPlayButtons(true);
+  setStatus("音を準備しています…");
+  const qpm = currentQpm();
+  const posMs = (pausedMs * pausedQpm) / qpm; // 一時停止中に速さを変えたときは、位置を直す
+  try {
+    synth = await createSynth(qpm);
+  } catch (err) {
+    console.error(err);
+    setStatus("音の準備に失敗しました。通信状態を確認してください。");
+    stop();
+    return;
+  }
+  if (!playing) return;
+  timer = createTimer(qpm);
+  playQpm = qpm;
+  audioStarted = false;
+  setStatus("");
+  setTunes(qpm);
+  startAt = performance.now() - posMs + RESUME_LEAD_MS;
+  frameId = requestAnimationFrame(animate);
+  startTimeout = setTimeout(() => {
+    if (!playing) return;
+    startAt = performance.now() - posMs;
+    synth.seek(posMs / 1000, "seconds");
+    synth.start();
+    timer.start(posMs / 1000, "seconds");
+    audioStarted = true;
+  }, RESUME_LEAD_MS);
+}
+
+// 再生ボタン：再生中なら一時停止、そうでなければ再生（一時停止中なら続きから）
+function togglePlay() {
+  if (playing) pause();
+  else play();
+}
+
+function stop() {
+  if (paused) setStatus("");
+  playing = false;
+  paused = false;
   tempoChangeId++; // 準備中の速さの切り替えを取り消す
   clearTimeout(tempoDebounce);
   cancelAnimationFrame(frameId);
@@ -381,8 +452,11 @@ keepScreenOn();
 
 // 再生ボタン・停止ボタン（上の大きいものと、鍵盤の上の小さいもの）の状態をそろえる
 function setPlayButtons(isPlaying) {
-  els.play.disabled = els.miniPlay.disabled = isPlaying;
-  els.stop.disabled = els.miniStop.disabled = !isPlaying;
+  els.play.disabled = els.miniPlay.disabled = false;
+  els.play.textContent = isPlaying ? "⏸ 一時停止" : paused ? "▶ 続きから" : "▶ 再生";
+  els.miniPlay.textContent = isPlaying ? "⏸" : "▶";
+  els.miniPlay.setAttribute("aria-label", isPlaying ? "一時停止" : "再生");
+  els.stop.disabled = els.miniStop.disabled = !isPlaying && !paused;
 }
 
 function setStatus(text) {
@@ -399,7 +473,7 @@ SONGS.forEach((song, i) => {
 });
 
 els.songSelect.addEventListener("change", () => loadAbc(SONGS[els.songSelect.value].abc));
-els.play.addEventListener("click", play);
+els.play.addEventListener("click", togglePlay);
 els.stop.addEventListener("click", stop);
 els.tempo.addEventListener("input", () => {
   els.tempoValue.textContent = `${els.tempo.value}%`;
@@ -417,12 +491,12 @@ els.fit.addEventListener("click", fitKeyboard);
 els.miniFit.addEventListener("click", fitKeyboard);
 els.instrument.addEventListener("change", () => {
   const wasPlaying = playing;
-  if (playing) stop();
+  if (playing || paused) stop();
   instrument = els.instrument.value;
   applyInstrument();
   if (wasPlaying) setStatus("楽器を切り替えたので止めました。もう一度 ▶ を押してください。");
 });
-els.miniPlay.addEventListener("click", play);
+els.miniPlay.addEventListener("click", togglePlay);
 els.miniStop.addEventListener("click", stop);
 els.narrow.addEventListener("click", () => setKeyWidth(Number(els.keyWidth.value) - 4));
 els.wide.addEventListener("click", () => setKeyWidth(Number(els.keyWidth.value) + 4));
