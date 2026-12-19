@@ -302,7 +302,7 @@ class UkuleleView {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
 
-    const headerH = 44;
+    const headerH = 60; // 今のコード名と、次のコードの押さえ方の小さな図
     const chordLaneH = 26;
     const fretNumH = 16;
     const top = headerH + chordLaneH;
@@ -330,20 +330,23 @@ class UkuleleView {
     if (cur) {
       ctx.fillStyle = this.chordColor(cur.chord);
       ctx.font = "bold 24px system-ui, sans-serif";
-      ctx.fillText(chordDisplayName(cur.chord), 8, 31);
+      ctx.fillText(chordDisplayName(cur.chord), 8, 36);
     }
     if (next) {
+      // 右上：次のコードの名前と、押さえ方の小さな図（下の指板と同じ向き）
+      const dw = Math.min(120, Math.max(80, W * 0.22));
+      const dh = headerH - 12;
+      const dx = W - 8 - dw;
+      drawMiniChord(ctx, next.chord, this.chordColor(next.chord), dx, 6, dw, dh);
       ctx.textAlign = "right";
-      ctx.fillStyle = "#4a5568";
-      ctx.font = "12px system-ui, sans-serif";
       const nm = chordDisplayName(next.chord);
       ctx.font = "bold 16px system-ui, sans-serif";
       const nmW = ctx.measureText(nm).width;
       ctx.fillStyle = this.chordColor(next.chord);
-      ctx.fillText(nm, W - 8, 30);
+      ctx.fillText(nm, dx - 8, 30);
       ctx.fillStyle = "#4a5568";
       ctx.font = "12px system-ui, sans-serif";
-      ctx.fillText("次 ", W - 8 - nmW, 30);
+      ctx.fillText("次 ", dx - 8 - nmW, 30);
     }
     ctx.textAlign = "center";
 
@@ -500,6 +503,46 @@ function chordBarsWithoutMelody(chords, melody) {
     });
   });
   return bars;
+}
+
+/**
+ * コードの押さえ方の小さな図。下の指板と同じ向き（左がナット、上が 1弦、下が 4弦）で、押さえる場所を点で示す。
+ * 高い位置を押さえるコードは、左端に始まりのフレット番号を出す。
+ */
+function drawMiniChord(ctx, chord, color, x, y, w, h) {
+  const shape = ukuleleShape(chord);
+  const pressed = shape.filter((f) => f > 0);
+  const maxF = pressed.length ? Math.max(...pressed) : 0;
+  const base = maxF > 4 ? Math.min(...pressed) : 1; // 1〜4 フレットに収まらなければ、始まりをずらす
+  const cols = Math.max(4, maxF - base + 1);
+  const labelW = base > 1 ? 12 : 0;
+  const gx = x + labelW;
+  const gw = w - labelW;
+  const colW = gw / cols;
+  const rowH = h / 4;
+  const yOf = (s) => y + rowH * (3 - s) + rowH / 2;
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(x, y, w, h);
+  // 弦（横線）とフレット（縦線）
+  ctx.fillStyle = "#a0aec0";
+  for (let s = 0; s < 4; s++) ctx.fillRect(gx, yOf(s) - 0.5, gw, 1);
+  for (let c = 1; c <= cols; c++) ctx.fillRect(gx + c * colW - 0.5, y + 2, 1, h - 4);
+  ctx.fillStyle = "#4a5568";
+  ctx.fillRect(gx - 1, y + 2, base === 1 ? 3 : 1, h - 4); // ナット（ずらしたときは細い線）
+  if (base > 1) {
+    ctx.font = "10px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(String(base), x + labelW / 2, y + h / 2);
+  }
+  // 押さえる場所
+  const r = Math.max(3.5, Math.min(colW, rowH) * 0.45);
+  ctx.fillStyle = color;
+  shape.forEach((f, s) => {
+    if (f === 0) return;
+    ctx.beginPath();
+    ctx.arc(gx + (f - base + 0.5) * colW, yOf(s), r, 0, Math.PI * 2);
+    ctx.fill();
+  });
 }
 
 // コードの色（指板の点とコード名に使う。メロディの濃い青と見分けやすい色）
