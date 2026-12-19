@@ -326,27 +326,29 @@ class UkuleleView {
     ctx.textAlign = "left";
     ctx.fillStyle = "#4a5568";
     ctx.font = "11px system-ui, sans-serif";
-    ctx.fillText(this.estimated ? "コード（音から推定）" : "コード", 8, 12);
+    const label = this.estimated ? "コード（推定）" : "コード";
+    ctx.fillText(label, 8, 12);
+    let leftW = ctx.measureText(label).width;
     if (cur) {
       ctx.fillStyle = this.chordColor(cur.chord);
       ctx.font = "bold 24px system-ui, sans-serif";
       ctx.fillText(chordDisplayName(cur.chord), 8, 36);
+      leftW = Math.max(leftW, ctx.measureText(chordDisplayName(cur.chord)).width);
     }
     if (next) {
-      // 右上：次のコードの名前と、押さえ方の小さな図（下の指板と同じ向き）
-      const dw = Math.min(120, Math.max(80, W * 0.22));
-      const dh = headerH - 12;
-      const dx = W - 8 - dw;
-      drawMiniChord(ctx, next.chord, this.chordColor(next.chord), dx, 6, dw, dh);
-      ctx.textAlign = "right";
-      const nm = chordDisplayName(next.chord);
-      ctx.font = "bold 16px system-ui, sans-serif";
-      const nmW = ctx.measureText(nm).width;
-      ctx.fillStyle = this.chordColor(next.chord);
-      ctx.fillText(nm, dx - 8, 30);
+      // 今のコード名のすぐ右に、次のコードの名前と押さえ方の小さな図（下の指板と同じ向き）を並べる
+      let x = 8 + leftW + 18;
       ctx.fillStyle = "#4a5568";
       ctx.font = "12px system-ui, sans-serif";
-      ctx.fillText("次 ", dx - 8 - nmW, 30);
+      ctx.fillText("次", x, 34);
+      x += ctx.measureText("次").width + 4;
+      const nm = chordDisplayName(next.chord);
+      ctx.font = "bold 16px system-ui, sans-serif";
+      ctx.fillStyle = this.chordColor(next.chord);
+      ctx.fillText(nm, x, 34);
+      x += ctx.measureText(nm).width + 8;
+      const dw = Math.min(120, Math.max(80, W * 0.22));
+      drawMiniChord(ctx, next.chord, this.chordColor(next.chord), x, 6, dw, headerH - 12);
     }
     ctx.textAlign = "center";
 
