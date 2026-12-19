@@ -136,7 +136,7 @@ function applyInstrument() {
 function pitchRange(tune) {
   let low = Infinity;
   let high = -Infinity;
-  const audio = tune.setUpAudio();
+  const audio = tune.setUpAudio({ chordsOff: true });
   for (const track of audio.tracks) {
     for (const ev of track) {
       if (ev.cmd === "note") {
@@ -348,7 +348,8 @@ async function createSynth(qpm) {
     visualObj,
     millisecondsPerMeasure: visualObj.millisecondsPerMeasure(qpm),
     // 0 = アコースティックピアノ、24 = ナイロン弦ギター（ウクレレに近い音。ウクレレの音色はないため）
-    options: { program: instrument === "ukulele" ? 24 : 0 },
+    // chordsOff: コード名（"C" など）から伴奏を自動で足さない（左手のパートと重なるため）
+    options: { program: instrument === "ukulele" ? 24 : 0, chordsOff: true },
   });
   await s.prime();
   return s;

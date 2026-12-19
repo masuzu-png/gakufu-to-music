@@ -238,7 +238,7 @@ class UkuleleView {
     const meter = visualObj.getMeterFraction();
     const msPerMeasure = visualObj.millisecondsPerMeasure(qpm);
     const msPerWhole = msPerMeasure / (meter.num / meter.den);
-    const audio = visualObj.setUpAudio();
+    const audio = visualObj.setUpAudio({ chordsOff: true });
     const toNotes = (track) =>
       track
         .filter((e) => e.cmd === "note")
@@ -246,8 +246,8 @@ class UkuleleView {
 
     this.chords = chordSymbolsFromScore(visualObj, qpm);
     this.estimated = this.chords.length === 0;
-    // コード名があるときは、最後のトラックが abcjs の作った伴奏なので除く
-    const voiceTracks = this.estimated ? audio.tracks : audio.tracks.slice(0, -1);
+    // コード名からの自動伴奏は作らない（chordsOff）ので、トラックはすべて楽譜のパート
+    const voiceTracks = audio.tracks;
     this.melody = ukuleleMelody(toNotes(voiceTracks[0] || [])).map((n) => ({
       ...n,
       end: n.start + Math.max(n.end - n.start - 40, (n.end - n.start) * 0.6),
