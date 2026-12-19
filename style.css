@@ -111,11 +111,19 @@ button:disabled { background: #a0aec0; }
 .kb-toolbar-label { font-size: 0.8rem; color: #4a5568; }
 /* 再生位置のバー（シークバー）：残りの幅いっぱいに広げる */
 #seek { flex: 1; min-width: 70px; margin: 0 4px; }
+/* リピート：オンのときは塗りつぶし */
+#repeat-btn { padding: 4px 8px; }
+#repeat-btn .kb-toolbar-label { color: inherit; }
+#repeat-btn[aria-pressed="true"] { background: var(--accent); color: #fff; }
 #uke-hint { min-height: 36px; max-width: 46%; font-size: 0.85rem; }
 .seek-time { font-size: 0.8rem; color: #4a5568; min-width: 5.5em; text-align: right; font-variant-numeric: tabular-nums; }
 @media (max-width: 599px) {
   .kb-toolbar-label { display: none !important; }
   .seek-time { min-width: 2.6em; }
+  /* スマホの縦画面では、再生位置のバーを 2 段目に広く出す */
+  .kb-toolbar { flex-wrap: wrap; row-gap: 4px; }
+  #seek { order: 10; flex-basis: 60%; }
+  .seek-time { order: 11; }
 }
 #roll { display: block; margin: 0 auto; border-radius: 8px 8px 0 0; }
 #keyboard {

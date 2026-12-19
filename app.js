@@ -27,6 +27,7 @@ const els = {
   fit: document.getElementById("fit-btn"),
   miniPlay: document.getElementById("mini-play"),
   miniStop: document.getElementById("mini-stop"),
+  repeat: document.getElementById("repeat-btn"),
   narrow: document.getElementById("narrow-btn"),
   wide: document.getElementById("wide-btn"),
   miniFit: document.getElementById("mini-fit"),
@@ -365,9 +366,10 @@ function createTimer(qpm) {
     qpm,
     eventCallback: (ev) => {
       if (!ev) {
-        // 曲の終わり
+        // 曲の終わり。リピートがオンなら、最初からもう一度
         stop();
-        setStatus("おしまい");
+        if (repeat) play();
+        else setStatus("おしまい");
         return;
       }
       clearScoreHighlight();
@@ -589,6 +591,18 @@ els.instrument.addEventListener("change", () => {
   if (wasPlaying) setStatus("楽器を切り替えたので止めました。もう一度 ▶ を押してください。");
 });
 els.miniPlay.addEventListener("click", togglePlay);
+// リピート（最後まで弾いたら最初から繰り返す）。オン・オフは次回も覚えている
+let repeat = localStorage.getItem("repeat") === "1";
+function showRepeat() {
+  els.repeat.setAttribute("aria-pressed", String(repeat));
+}
+els.repeat.addEventListener("click", () => {
+  repeat = !repeat;
+  localStorage.setItem("repeat", repeat ? "1" : "0");
+  showRepeat();
+  setStatus(repeat ? "🔁 リピート：最後まで弾いたら最初から繰り返します" : "リピートをやめました");
+});
+showRepeat();
 els.miniStop.addEventListener("click", stop);
 els.narrow.addEventListener("click", () => setKeyWidth(Number(els.keyWidth.value) - 4));
 els.wide.addEventListener("click", () => setKeyWidth(Number(els.keyWidth.value) + 4));
