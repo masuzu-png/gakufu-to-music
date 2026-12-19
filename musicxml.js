@@ -6,10 +6,30 @@
  * 読めないときは日本語のメッセージ付きの Error を投げる。
  */
 async function musicXmlFileToAbc(file) {
+  await loadConverter();
   const bytes = new Uint8Array(await file.arrayBuffer());
   const isZip = bytes[0] === 0x50 && bytes[1] === 0x4b; // "PK" = 圧縮された .mxl
   const xmlText = isZip ? await extractMusicXmlFromMxl(bytes) : new TextDecoder().decode(bytes);
   return musicXmlTextToAbc(xmlText, file.name);
+}
+
+// 変換の部品（jQuery と xml2abc、合わせて約 110KB）は、MusicXML を開くときに初めて読み込む。
+// アプリを開いたときの読み込みと通信量を減らすため。
+let converterLoading = null;
+function loadConverter() {
+  if (typeof vertaal === "function") return Promise.resolve();
+  const load = (src) =>
+    new Promise((resolve, reject) => {
+      const el = document.createElement("script");
+      el.src = src;
+      el.onload = resolve;
+      el.onerror = () => reject(new Error("変換の部品を読み込めませんでした。通信状態を確認してください。"));
+      document.head.appendChild(el);
+    });
+  converterLoading ||= load("vendor/jquery.min.js").then(() => load("vendor/xml2abc.js"));
+  // 失敗したときは、次に開いたときにもう一度読み込めるようにする
+  converterLoading.catch(() => (converterLoading = null));
+  return converterLoading;
 }
 
 function musicXmlTextToAbc(xmlText, fileName) {

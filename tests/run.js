@@ -1,0 +1,289 @@
+// 自動テスト：アプリをブラウザ（Playwright の Chromium）で開き、主な機能が動くかを確かめる。
+// 使い方：リポジトリのいちばん上のフォルダで  node tests/run.js
+// 必要なもの：Node.js と Playwright（npm install playwright など）。音は実際には鳴らさない（音の部品を差し替えて、呼ばれた回数だけ数える）。
+
+const http = require("http");
+const fs = require("fs");
+const path = require("path");
+const { chromium } = require("playwright");
+
+const ROOT = path.join(__dirname, "..");
+const FIXTURES = path.join(__dirname, "fixtures");
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".musicxml": "application/xml" };
+
+// ---------- 小さな Web サーバー（リポジトリのファイルをそのまま返す） ----------
+function startServer() {
+  const server = http.createServer((req, res) => {
+    const url = decodeURIComponent(req.url.split("?")[0]);
+    const file = path.join(ROOT, url === "/" ? "index.html" : url);
+    if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+      res.writeHead(404);
+      res.end();
+      return;
+    }
+    res.writeHead(200, { "Content-Type": TYPES[path.extname(file)] || "application/octet-stream" });
+    fs.createReadStream(file).pipe(res);
+  });
+  return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
+}
+
+// ---------- 結果の記録 ----------
+const results = [];
+function check(name, ok, detail = "") {
+  results.push({ name, ok: !!ok });
+  console.log(`${ok ? "✅" : "❌"} ${name}${detail ? `  (${detail})` : ""}`);
+}
+
+// 音の部品を差し替える：音は鳴らさず、作った回数・鳴らし始めた回数・位置の指定を記録する
+function stubAudio() {
+  window.addEventListener("DOMContentLoaded", () => {
+    window.__audio = { builds: 0, starts: 0, seeks: [] };
+    ABCJS.synth.CreateSynth = function () {
+      this.init = async () => { window.__audio.builds++; };
+      this.prime = async () => {};
+      this.start = () => { window.__audio.starts++; };
+      this.stop = () => {};
+      this.seek = (sec) => { window.__audio.seeks.push(sec); };
+    };
+    ABCJS.synth.supportsAudio = () => true;
+  });
+}
+
+async function openPage(browser, viewport, { storage } = {}) {
+  const page = await browser.newPage({ viewport });
+  page.errors = [];
+  page.on("pageerror", (e) => page.errors.push(e.message));
+  await page.addInitScript(stubAudio);
+  if (storage) {
+    await page.addInitScript((s) => {
+      if (!sessionStorage.getItem("__seeded")) {
+        localStorage.clear();
+        for (const [k, v] of Object.entries(s)) localStorage.setItem(k, v);
+        sessionStorage.setItem("__seeded", "1");
+      }
+    }, storage);
+  }
+  await page.goto(page.baseUrl || BASE);
+  await page.waitForSelector("#score svg");
+  return page;
+}
+
+const state = (page) => page.evaluate(() => gakufuDebug.state());
+const audio = (page) => page.evaluate(() => window.__audio);
+const wait = (page, ms) => page.waitForTimeout(ms);
+
+// 曲 index を選んだときの、各パートの長さ（全音符を 1 とした長さ）と警告の数
+async function songInfo(page, index) {
+  await page.selectOption("#song-select", String(index));
+  return page.evaluate(() => {
+    const t = ABCJS.renderAbc(document.createElement("div"), document.getElementById("abc-text").value)[0];
+    const ends = t.setUpAudio({ chordsOff: true }).tracks.map((tr) => {
+      const notes = tr.filter((e) => e.cmd === "note");
+      const last = notes[notes.length - 1];
+      return last ? +(last.start + last.duration).toFixed(4) : 0;
+    });
+    return { title: document.querySelector("#song-select option:checked").textContent, warnings: (t.warnings || []).length, ends };
+  });
+}
+
+let BASE = "";
+
+(async () => {
+  const server = await startServer();
+  BASE = `http://127.0.0.1:${server.address().port}/`;
+  const browser = await chromium.launch();
+  try {
+    // ---------- 1. サンプル曲 ----------
+    {
+      const page = await openPage(browser, { width: 412, height: 900 }, { storage: {} });
+      const count = await page.$$eval("#song-select option", (o) => o.length);
+      check("サンプル曲が一覧にある", count >= 10, `${count} 曲`);
+      for (let i = 0; i < count; i++) {
+        const info = await songInfo(page, i);
+        const sameLength = info.ends.every((e) => Math.abs(e - info.ends[0]) < 1e-3);
+        check(`曲「${info.title}」：警告なし・全パートが同じ長さ`, info.warnings === 0 && sameLength, `長さ ${info.ends.join(" / ")}`);
+        const overflow = await page.$eval("#keyboard-scroll", (el) => el.scrollWidth - el.clientWidth);
+        if (overflow > 1) check(`曲「${info.title}」：鍵盤が画面に収まる`, false, `${overflow}px はみ出し`);
+      }
+      check("ページのエラーなし（サンプル曲）", page.errors.length === 0, page.errors.join(" | "));
+      await page.close();
+    }
+
+    // ---------- 2. 再生・一時停止・シーク・速さ・リピート ----------
+    {
+      const page = await openPage(browser, { width: 412, height: 900 }, { storage: {} });
+      await page.selectOption("#song-select", "0");
+      await page.click("#play-btn");
+      await wait(page, 300);
+      let s = await state(page);
+      check("再生：最初の待ち時間の間は、まだ音を鳴らさない", s.playing && !s.audioStarted);
+      await wait(page, 2300);
+      s = await state(page);
+      let a = await audio(page);
+      check("再生：待ち時間のあとで鳴り始める", s.playing && s.audioStarted && a.starts === 1, `starts=${a.starts}`);
+
+      await page.click("#mini-play"); // 一時停止
+      s = await state(page);
+      check("一時停止：位置を覚えて止まる", !s.playing && s.paused && s.posMs > 100, `位置 ${Math.round(s.posMs)}ms`);
+      check("一時停止：ボタンが「続きから」になる", (await page.textContent("#play-btn")).includes("続きから"));
+      const pausedAt = s.posMs;
+      await page.click("#play-btn");
+      await wait(page, 1300);
+      a = await audio(page);
+      const lastSeek = a.seeks[a.seeks.length - 1];
+      check("続きから：止めた位置から鳴らす", Math.abs(lastSeek * 1000 - pausedAt) < 30, `${Math.round(lastSeek * 1000)}ms`);
+      check("続きから：音を作り直さない（同じ曲・速さ・楽器）", a.builds === 1, `builds=${a.builds}`);
+
+      // 速さの変更（再生中）
+      await page.$eval("#tempo", (el) => { el.value = "50"; el.dispatchEvent(new Event("input")); });
+      await wait(page, 800);
+      s = await state(page);
+      const base = await page.evaluate(() => visualObj.getBpm());
+      a = await audio(page);
+      check("速さの変更：再生を止めずに切り替わる", s.playing && Math.abs(s.playQpm - base * 0.5) < 1e-6 && a.builds === 2, `qpm=${s.playQpm}`);
+      await page.$eval("#tempo", (el) => { el.value = "100"; el.dispatchEvent(new Event("input")); });
+      await wait(page, 800);
+
+      // シーク（止まっているとき）
+      await page.click("#stop-btn");
+      await page.$eval("#seek", (el) => { el.value = "500"; el.dispatchEvent(new Event("input")); el.dispatchEvent(new Event("change")); });
+      s = await state(page);
+      const total = await page.evaluate(() => tuneLengthMs(currentQpm()));
+      check("シーク：止まっているときは、その位置で一時停止になる", s.paused && Math.abs(s.posMs - total / 2) < 5, `${Math.round(s.posMs)} / ${Math.round(total)}ms`);
+      await page.click("#stop-btn");
+
+      // リピート：短い曲を速く再生して、最後まで行ったら最初からもう一度鳴るか
+      await page.selectOption("#song-select", "2");
+      await page.$eval("#tempo", (el) => { el.value = "150"; el.dispatchEvent(new Event("input")); });
+      await page.click("#repeat-btn");
+      check("リピート：ボタンがオンになる", (await page.getAttribute("#repeat-btn", "aria-pressed")) === "true");
+      const len = await page.evaluate(() => tuneLengthMs(currentQpm()));
+      const before = (await audio(page)).starts;
+      await page.click("#play-btn");
+      await wait(page, 2000 + len + 2600);
+      a = await audio(page);
+      s = await state(page);
+      check("リピート：最後まで行ったら最初からもう一度鳴る", a.starts - before >= 2 && s.playing, `鳴り始め ${a.starts - before} 回`);
+      await page.click("#repeat-btn");
+      await page.click("#stop-btn");
+      check("ページのエラーなし（再生）", page.errors.length === 0, page.errors.join(" | "));
+      await page.close();
+    }
+
+    // ---------- 3. ウクレレ・ギター ----------
+    {
+      const page = await openPage(browser, { width: 412, height: 900 }, { storage: {} });
+      // 押さえ方の表がコードの音と合っているか
+      const tableErrors = await page.evaluate(() => {
+        const bad = [];
+        for (const [inst, table] of [[FRETTED.ukulele, UKE_SHAPES], [FRETTED.guitar, GUITAR_SHAPES]]) {
+          for (const [name, shape] of Object.entries(table)) {
+            const c = parseChordName(name);
+            const iv = CHORD_INTERVALS[c.quality];
+            const tones = new Set(iv.map((i) => (c.root + i) % 12));
+            const pcs = shape.map((f, i) => (f < 0 ? null : (inst.strings[i].midi + f) % 12)).filter((x) => x !== null);
+            const missing = [...tones].filter((t) => !pcs.includes(t) && !(iv.length >= 4 && t === (c.root + 7) % 12));
+            if (shape.length !== inst.strings.length || missing.length || pcs.some((p) => !tones.has(p))) bad.push(`${inst.id}:${name}`);
+          }
+        }
+        return bad;
+      });
+      check("押さえ方の表：すべてコードの音と合っている", tableErrors.length === 0, tableErrors.join(", "));
+
+      const jingle = await page.$$eval("#song-select option", (o) => o.findIndex((x) => x.textContent.includes("ジングルベル")));
+      await page.selectOption("#song-select", String(jingle));
+      await page.selectOption("#instrument", "ukulele");
+      let f = await page.evaluate(() => gakufuDebug.fret());
+      const visible = await page.$eval("#fretboard", (el) => el.offsetHeight > 0);
+      check("ウクレレ：指板が表示され、4 本の弦になる", visible && f.strings === 4);
+      check("ウクレレ：楽譜のコード名を使う（推定ではない）", !f.estimated && f.chords[0].name === "C");
+      check("ウクレレ：C の押さえ方が 0003", JSON.stringify(f.chords[0].shape) === "[0,0,0,3]");
+      check("ウクレレ：メロディは 0〜12 フレット", f.melody.length > 0 && f.melody.every((n) => n.fret >= 0 && n.fret <= 12));
+
+      await page.selectOption("#instrument", "guitar");
+      f = await page.evaluate(() => gakufuDebug.fret());
+      check("ギター：6 本の弦になる", f.strings === 6);
+      check("ギター：C の押さえ方が x32010", JSON.stringify(f.chords[0].shape) === "[-1,3,2,0,1,0]");
+      check("ギター：メロディは 1 オクターブ低く、0〜12 フレット", f.melody.every((n) => n.pitch <= 76 && n.fret >= 0 && n.fret <= 12));
+      const auto = await page.evaluate(() => ["Bbm", "C#m", "Ab", "Dmaj7"].map((n) => chordShape(parseChordName(n), FRETTED.guitar)));
+      check("ギター：表にないコードも押さえ方が見つかる", auto.every((s) => s.length === 6 && s.some((x) => x > 0)), JSON.stringify(auto));
+
+      // 予告の設定と、楽器の設定が次回も残るか
+      await page.selectOption("#hint-mode", "shrink");
+      await page.click("#play-btn");
+      await wait(page, 2600);
+      check("ギター：再生できる", (await state(page)).audioStarted);
+      await page.click("#stop-btn");
+      await page.reload();
+      await page.waitForSelector("#score svg");
+      check("設定が次回も残る（楽器・予告）", (await page.inputValue("#instrument")) === "guitar" && (await page.inputValue("#hint-mode")) === "shrink");
+      await page.selectOption("#instrument", "piano");
+      check("ピアノに戻すと鍵盤が出る", await page.$eval("#keyboard-scroll", (el) => el.offsetHeight > 0));
+      check("ページのエラーなし（ウクレレ・ギター）", page.errors.length === 0, page.errors.join(" | "));
+      await page.close();
+    }
+
+    // ---------- 4. 前の版で保存した設定を読めるか ----------
+    {
+      const page = await openPage(browser, { width: 412, height: 900 }, { storage: { instrument: "ukulele", ukeHint: "ring", repeat: "1" } });
+      const ok = (await page.inputValue("#instrument")) === "ukulele" && (await page.inputValue("#hint-mode")) === "ring" && (await page.getAttribute("#repeat-btn", "aria-pressed")) === "true";
+      check("前の版で保存した設定をそのまま読める", ok);
+      await page.close();
+    }
+
+    // ---------- 5. MusicXML を開く ----------
+    {
+      const page = await openPage(browser, { width: 412, height: 900 }, { storage: {} });
+      const before = await page.evaluate(() => typeof vertaal);
+      check("MusicXML の変換部品は、最初は読み込まない", before === "undefined");
+      await page.setInputFiles("#file-input", path.join(FIXTURES, "two_parts_tempo_change.musicxml"));
+      await page.waitForFunction(() => document.querySelector("#song-select option:checked").textContent.startsWith("📄"), null, { timeout: 10000 });
+      const status = await page.textContent("#status");
+      const info = await page.evaluate(() => {
+        const t = visualObj;
+        const ends = t.setUpAudio({ chordsOff: true }).tracks.map((tr) => {
+          const notes = tr.filter((e) => e.cmd === "note");
+          const last = notes[notes.length - 1];
+          return last ? +(last.start + last.duration).toFixed(4) : 0;
+        });
+        // 速さの変更（[Q:...]）が、すべてのパート（V:1、V:2）の中に入っているか
+        const bodies = document.getElementById("abc-text").value.split(/^V:\d+\s*$/m).slice(1);
+        const tempoInAll = bodies.length === 2 && bodies.every((b) => b.includes("[Q:"));
+        return { ends, warnings: (t.warnings || []).length, tracks: ends.length, tempoInAll };
+      });
+      check("MusicXML：開いて一覧に加わる", status.includes("読み込みました"), status);
+      check("MusicXML：2 パートとも同じ長さ", info.tracks === 2 && Math.abs(info.ends[0] - info.ends[1]) < 1e-3 && info.warnings === 0, info.ends.join(" / "));
+      check("MusicXML：途中の速さの変更が、すべてのパートに入る", info.tempoInAll);
+      await page.setInputFiles("#file-input", { name: "bad.txt", mimeType: "text/plain", buffer: Buffer.from("not xml") });
+      await wait(page, 500);
+      check("MusicXML：読めないファイルは日本語で知らせる", /XML|MusicXML/.test(await page.textContent("#status")));
+      check("ページのエラーなし（MusicXML）", page.errors.length === 0, page.errors.join(" | "));
+      await page.close();
+    }
+
+    // ---------- 6. 画面の大きさ ----------
+    for (const [name, viewport] of [["スマホ縦", { width: 412, height: 900 }], ["スマホ横", { width: 915, height: 412 }], ["タブレット", { width: 800, height: 1280 }]]) {
+      for (const instrument of ["piano", "guitar"]) {
+        const page = await openPage(browser, viewport, { storage: { instrument } });
+        const m = await page.evaluate(() => {
+          const tb = document.querySelector(".kb-toolbar");
+          const ks = document.getElementById("keyboard-scroll");
+          const fb = document.getElementById("fretboard");
+          return { toolbar: tb.scrollWidth - tb.clientWidth, keyboard: ks.scrollWidth - ks.clientWidth, fret: [fb.offsetWidth, fb.offsetHeight], card: document.querySelector(".keyboard-card").clientWidth };
+        });
+        const ok = m.toolbar <= 1 && (instrument === "piano" ? m.keyboard <= 1 : m.fret[0] > 0 && m.fret[0] <= m.card && m.fret[1] > 100);
+        check(`画面「${name}・${instrument === "piano" ? "ピアノ" : "ギター"}」：はみ出さない`, ok, JSON.stringify(m));
+        await page.close();
+      }
+    }
+  } finally {
+    await browser.close();
+    server.close();
+  }
+  const failed = results.filter((r) => !r.ok);
+  console.log(`\n${results.length - failed.length} / ${results.length} 件 OK`);
+  process.exit(failed.length ? 1 : 0);
+})().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

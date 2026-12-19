@@ -73,8 +73,8 @@ button {
 .file-row .hint { margin: 0; }
 
 /* 楽器ごとに表示を切り替える */
-body.ukulele .piano-only, body.piano .ukulele-only { display: none !important; }
-#uke { display: block; margin: 0 8px; border-radius: 8px; }
+body.fretted .piano-only, body.piano .fretted-only { display: none !important; }
+#fretboard { display: block; margin: 0 8px; border-radius: 8px; }
 .instrument { display: flex; flex-direction: column; font-size: 0.9rem; width: 100%; }
 .instrument select { margin-top: 4px; }
 
@@ -115,7 +115,7 @@ button:disabled { background: #a0aec0; }
 #repeat-btn { padding: 4px 8px; }
 #repeat-btn .kb-toolbar-label { color: inherit; }
 #repeat-btn[aria-pressed="true"] { background: var(--accent); color: #fff; }
-#uke-hint { min-height: 36px; max-width: 46%; font-size: 0.85rem; }
+#hint-mode { min-height: 36px; max-width: 46%; font-size: 0.85rem; }
 .seek-time { font-size: 0.8rem; color: #4a5568; min-width: 5.5em; text-align: right; font-variant-numeric: tabular-nums; }
 @media (max-width: 599px) {
   .kb-toolbar-label { display: none !important; }

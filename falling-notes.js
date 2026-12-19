@@ -17,13 +17,12 @@ class FallingNotes {
     this.bars = []; // 小節線の時刻（ミリ秒）
   }
 
-  /** 楽譜と速さから、音の一覧を作る */
-  setTune(visualObj, qpm) {
-    const meter = visualObj.getMeterFraction();
-    const events = visualObj.setTiming(qpm, 0);
+  /** 楽譜と速さから、音の一覧を作る。tune: { meter, timing（setTiming の結果）, ... }（app.js の tuneData） */
+  setTune(tune) {
+    const { meter, timing } = tune;
     this.notes = [];
     this.bars = [];
-    for (const ev of events) {
+    for (const ev of timing) {
       if (ev.type !== "event") continue;
       if (ev.measureStart) this.bars.push(ev.milliseconds);
       const wholeNoteMs = ev.millisecondsPerMeasure / (meter.num / meter.den);

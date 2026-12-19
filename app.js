@@ -1,5 +1,6 @@
 // 楽譜 to ミュージック
-// 楽譜（ABC 記譜法）を表示して再生し、次に弾く音を上から落とし、鳴っている音の鍵盤を光らせる。
+// 楽譜（ABC 記譜法）を表示して再生し、次に弾く音を上から落とし（ピアノ）、または弦の上を流し（ウクレレ・ギター）、
+// 鳴っている音の場所を光らせる。
 
 const DO_RE_MI = ["ド", "", "レ", "", "ミ", "ファ", "", "ソ", "", "ラ", "", "シ"];
 const LEAD_IN_MS = 2000; // 再生前に、最初の音が落ちてくるまでの待ち時間
@@ -33,9 +34,9 @@ const els = {
   miniFit: document.getElementById("mini-fit"),
   instrument: document.getElementById("instrument"),
   seek: document.getElementById("seek"),
-  ukeHint: document.getElementById("uke-hint"),
+  hintMode: document.getElementById("hint-mode"),
   seekTime: document.getElementById("seek-time"),
-  uke: document.getElementById("uke"),
+  fretboard: document.getElementById("fretboard"),
   keyboardCard: document.querySelector(".keyboard-card"),
 };
 
@@ -55,16 +56,29 @@ let frameId = 0;
 let startTimeout = 0;
 let playQpm = 0; // 今鳴らしている速さ（1 分間の四分音符の数）
 let audioStarted = false; // 最初の待ち時間が終わって音が鳴り始めたか
-let tempoChangeId = 0;
 let tempoDebounce = 0;
 
+// ---------- 設定（次に開いたときも使う） ----------
+// 保存する名前は、前の版で保存したものもそのまま読めるように変えない
+const STORAGE_KEYS = { instrument: "instrument", hintMode: "ukeHint", repeat: "repeat" };
+const settings = {
+  instrument: pick(localStorage.getItem(STORAGE_KEYS.instrument), ["piano", "ukulele", "guitar"], "piano"),
+  hintMode: pick(localStorage.getItem(STORAGE_KEYS.hintMode), ["off", "ring", "shrink"], "off"),
+  repeat: localStorage.getItem(STORAGE_KEYS.repeat) === "1",
+};
+function pick(value, allowed, fallback) {
+  return allowed.includes(value) ? value : fallback;
+}
+function saveSetting(name, value) {
+  settings[name] = value;
+  localStorage.setItem(STORAGE_KEYS[name], typeof value === "boolean" ? (value ? "1" : "0") : value);
+}
+
 const roll = new FallingNotes(els.roll, () => keyEls);
-const uke = new UkuleleView(els.uke);
-uke.hintMode = ["off", "ring", "shrink"].includes(localStorage.getItem("ukeHint")) ? localStorage.getItem("ukeHint") : "off";
-let instrument = ["ukulele", "guitar"].includes(localStorage.getItem("instrument")) ? localStorage.getItem("instrument") : "piano";
+const fretView = new FrettedView(els.fretboard);
+fretView.hintMode = settings.hintMode;
 // ウクレレとギターは同じ表示（指板と、弦の上を流れるフレット番号）を使う
-const isFretted = () => instrument === "ukulele" || instrument === "guitar";
-let keyHeight = 150;
+const isFretted = () => settings.instrument !== "piano";
 
 // ---------- 楽譜 ----------
 
@@ -76,6 +90,7 @@ function loadAbc(abc) {
     add_classes: true,
   });
   visualObj = result[0];
+  tuneId++;
   if (!visualObj || !visualObj.lines.length) {
     setStatus("楽譜を読み込めませんでした。書き方を確認してください。");
     buildKeyboard(48, 84);
@@ -83,7 +98,7 @@ function loadAbc(abc) {
   }
   const warnings = visualObj.warnings || [];
   setStatus(warnings.length ? "楽譜に読めない部分がありました（一部の音が抜けるかもしれません）" : "");
-  const [low, high] = pitchRange(visualObj);
+  const [low, high] = pitchRange();
   buildKeyboard(low, high);
   prepareRoll();
 }
@@ -108,40 +123,70 @@ function prepareRoll() {
   }
 }
 
-// 今の楽器の表示（ピアノの落ちてくるノーツ、またはウクレレ）に、楽譜と速さを渡す
+// ---------- 曲のデータ（計算は 1 回だけにして使い回す） ----------
+let tuneId = 0; // 楽譜を読み込むたびに増やす
+let tuneCache = { id: -1, tracks: null, timing: new Map() };
+
+/** 今の楽譜の、速さ qpm でのデータ（音の並びと時刻）。同じ楽譜・速さなら前に計算したものを返す */
+function tuneData(qpm) {
+  if (tuneCache.id !== tuneId) {
+    // 音の並び（全音符を 1 とした長さ）。速さには関係ないので楽譜ごとに 1 回だけ
+    tuneCache = { id: tuneId, tracks: visualObj.setUpAudio({ chordsOff: true }).tracks, timing: new Map() };
+  }
+  let timing = tuneCache.timing.get(qpm);
+  if (!timing) {
+    if (tuneCache.timing.size > 8) tuneCache.timing.clear(); // 速さを何度も変えても増えすぎないように
+    timing = visualObj.setTiming(qpm, 0);
+    tuneCache.timing.set(qpm, timing);
+  }
+  return {
+    visualObj,
+    qpm,
+    meter: visualObj.getMeterFraction(),
+    msPerMeasure: visualObj.millisecondsPerMeasure(qpm),
+    timing,
+    tracks: tuneCache.tracks,
+  };
+}
+
+// 今の楽器の表示（ピアノの落ちてくるノーツ、またはウクレレ・ギター）に、楽譜と速さを渡す。
+// 楽譜・速さ・楽器が前と同じなら、作り直さない
+let viewKey = "";
 function setTunes(qpm) {
-  if (isFretted()) uke.setTune(visualObj, qpm);
-  else roll.setTune(visualObj, qpm);
+  const key = `${tuneId}|${qpm}|${settings.instrument}`;
+  if (key === viewKey) return;
+  viewKey = key;
+  const tune = tuneData(qpm);
+  if (isFretted()) fretView.setTune(tune);
+  else roll.setTune(tune);
 }
 
 // 時刻 now の画面を描く
 function drawFrame(now) {
   if (isFretted()) {
-    uke.draw(now);
+    fretView.draw(now);
   } else {
     roll.draw(now);
     if (playing) updateKeyLights(roll.activePitches(now));
   }
 }
 
-// ピアノとウクレレを切り替える
+// ピアノ・ウクレレ・ギターを切り替える
 function applyInstrument() {
-  if (isFretted()) uke.setInstrument(instrument);
-  document.body.classList.toggle("ukulele", isFretted());
+  if (isFretted()) fretView.setInstrument(settings.instrument);
+  document.body.classList.toggle("fretted", isFretted());
   document.body.classList.toggle("piano", !isFretted());
-  els.instrument.value = instrument;
-  localStorage.setItem("instrument", instrument);
+  els.instrument.value = settings.instrument;
   fitHeights();
   fitKeyboard();
 }
 
 // 曲で使う音の範囲を調べ、鍵盤に並べる範囲を決める。
 // 鍵盤を画面の幅いっぱいに使えるよう、曲で使う音の 1 つ外側の白鍵までにする（最低 2 オクターブ）。
-function pitchRange(tune) {
+function pitchRange() {
   let low = Infinity;
   let high = -Infinity;
-  const audio = tune.setUpAudio({ chordsOff: true });
-  for (const track of audio.tracks) {
+  for (const track of tuneData(currentQpm()).tracks) {
     for (const ev of track) {
       if (ev.cmd === "note") {
         low = Math.min(low, ev.pitch);
@@ -209,10 +254,9 @@ function fitHeights() {
   const tablet = Math.min(window.innerWidth, window.innerHeight) >= 600;
   rollHeight = Math.round(Math.max(70, Math.min(tablet ? 360 : 200, h * 0.3)));
   const keyH = Math.round(Math.max(60, Math.min(tablet ? 220 : 150, h * 0.2)));
-  keyHeight = keyH;
   els.keyboard.style.setProperty("--key-h", `${keyH}px`);
   roll.resize(els.keyboard.offsetWidth, rollHeight);
-  uke.resize(Math.max(0, els.keyboardCard.clientWidth - 16), rollHeight + keyH);
+  fretView.resize(Math.max(0, els.keyboardCard.clientWidth - 16), rollHeight + keyH);
   if (!playing) prepareRoll();
 }
 
@@ -252,14 +296,10 @@ function animate() {
 let seeking = false; // バーを指で動かしている間
 
 /** 曲全体の長さ（ミリ秒、速さ qpm のとき） */
-let lengthCache = { obj: null, qpm: 0, ms: 0 };
 function tuneLengthMs(qpm) {
   if (!visualObj) return 0;
-  if (lengthCache.obj !== visualObj || lengthCache.qpm !== qpm) {
-    const events = visualObj.setTiming(qpm, 0);
-    lengthCache = { obj: visualObj, qpm, ms: events.length ? events[events.length - 1].milliseconds : 0 };
-  }
-  return lengthCache.ms;
+  const events = tuneData(qpm).timing;
+  return events.length ? events[events.length - 1].milliseconds : 0;
 }
 
 function formatTime(ms) {
@@ -278,14 +318,14 @@ function updateSeekBar(posMs, qpm) {
 /** バーで選んだ位置へ移動する。再生中なら、その位置から続けて鳴らす */
 function seekTo(fraction) {
   if (!visualObj) return;
-  const wasPlaying = playing;
-  const qpm = wasPlaying ? playQpm : currentQpm();
+  const qpm = currentQpm();
   const posMs = tuneLengthMs(qpm) * fraction;
   if (playing) {
-    if (audioStarted) pause();
-    else stop();
+    // 再生中なら、その位置から続けて鳴らす
+    startPlayback(posMs, qpm, RESUME_LEAD_MS);
+    return;
   }
-  // 一時停止の状態にして、その位置を覚える
+  // 止まっているときは一時停止の状態にして、その位置を覚える
   paused = true;
   pausedMs = posMs;
   pausedQpm = qpm;
@@ -293,8 +333,7 @@ function seekTo(fraction) {
   drawFrame(posMs);
   updateSeekBar(posMs, qpm);
   setPlayButtons(false);
-  if (wasPlaying) resume();
-  else setStatus("▶ を押すと、この位置から再生します");
+  setStatus("▶ を押すと、この位置から再生します");
 }
 
 function clearScoreHighlight() {
@@ -303,64 +342,87 @@ function clearScoreHighlight() {
 }
 
 // ---------- 再生 ----------
+// 再生の始め方は 1 つ（startPlayback）にまとめる：最初から・一時停止から・シーク・リピートのどれも同じ流れ。
+// 1. 音を準備する（同じ曲・速さ・楽器なら、前に作った音をそのまま使う）
+// 2. 待ち時間の間、音が落ちてくる（流れてくる）のを見せる
+// 3. 指定の位置から音を鳴らす
 
-async function play() {
+let generation = 0; // 再生・停止・速さの変更のたびに増やす。準備中に別の操作があったら、古い準備は捨てる
+
+/** 再生ボタン：最初から、または一時停止した位置から */
+function play() {
   if (!visualObj || playing) return;
-  if (paused) return resume();
   if (!ABCJS.synth.supportsAudio()) {
     setStatus("このブラウザでは音を鳴らせません");
     return;
   }
-  playing = true;
-  setPlayButtons(true);
-  setStatus("音を準備しています…（初回は少し時間がかかります）");
-
   const qpm = currentQpm();
+  if (paused) {
+    // 一時停止中に速さを変えたときは、位置を新しい速さに直す
+    startPlayback((pausedMs * pausedQpm) / qpm, qpm, RESUME_LEAD_MS);
+  } else {
+    startPlayback(0, qpm, LEAD_IN_MS);
+  }
+}
 
+/** 位置 posMs（速さ qpm でのミリ秒）から、待ち時間 leadMs のあとで鳴らす */
+async function startPlayback(posMs, qpm, leadMs) {
+  stopAudio();
+  const gen = generation;
+  playing = true;
+  paused = false;
+  setPlayButtons(true);
+  let s;
   try {
-    synth = await createSynth(qpm);
+    s = await getSynth(qpm, () => setStatus("音を準備しています…（初回は少し時間がかかります）"));
   } catch (err) {
     console.error(err);
     setStatus("音の準備に失敗しました。通信状態を確認してください。");
     stop();
     return;
   }
-  if (!playing) return; // 準備中に停止された
-
+  if (gen !== generation) return; // 準備中に止められた・別の操作があった
+  synth = s;
   timer = createTimer(qpm);
   playQpm = qpm;
   audioStarted = false;
-
-  // 最初の音が上から落ちてくるのを待ってから鳴らし始める
   setStatus("");
   setTunes(qpm);
-  startAt = performance.now() + LEAD_IN_MS;
+  startAt = performance.now() - posMs + leadMs;
   frameId = requestAnimationFrame(animate);
   startTimeout = setTimeout(() => {
-    if (!playing) return;
-    startAt = performance.now(); // 音と映像の開始をそろえる
+    if (gen !== generation) return;
+    startAt = performance.now() - posMs; // 音と映像の開始をそろえる
+    synth.seek(posMs / 1000, "seconds");
     synth.start();
-    timer.start();
+    timer.start(posMs / 1000, "seconds");
     audioStarted = true;
-  }, LEAD_IN_MS);
+  }, leadMs);
 }
 
-// 指定の速さで、音を鳴らす準備（音源の読み込みと音の合成）をする
-async function createSynth(qpm) {
+// 作った音を 1 つだけ覚えておく。同じ曲・速さ・楽器なら作り直さない（リピートや再生し直しがすぐ始まる）
+const SOUND_PROGRAM = { piano: 0, ukulele: 24, guitar: 25 }; // 0 = ピアノ、24 = ナイロン弦ギター（ウクレレの音色がないため）、25 = スチール弦ギター
+let synthCache = null; // { key, synth }
+
+/** 速さ qpm の音を用意する。新しく作るときだけ onBuild を呼ぶ（「準備しています」の表示用） */
+async function getSynth(qpm, onBuild) {
+  const program = SOUND_PROGRAM[settings.instrument];
+  const key = `${tuneId}|${qpm}|${program}`;
+  if (synthCache && synthCache.key === key) return synthCache.synth;
+  if (onBuild) onBuild();
   const s = new ABCJS.synth.CreateSynth();
   await s.init({
     visualObj,
     millisecondsPerMeasure: visualObj.millisecondsPerMeasure(qpm),
-    // 0 = アコースティックピアノ、24 = ナイロン弦ギター（ウクレレに近い音。ウクレレの音色はないため）
     // chordsOff: コード名（"C" など）から伴奏を自動で足さない（左手のパートと重なるため）
-    // 25 = アコースティックギター（スチール弦）
-    options: { program: instrument === "ukulele" ? 24 : instrument === "guitar" ? 25 : 0, chordsOff: true },
+    options: { program, chordsOff: true },
   });
-  await s.prime();
+  await s.prime(); // 楽器の音を取ってきて、曲全体の音を作る（取ってきた音はページを開いている間は覚えている）
+  synthCache = { key, synth: s };
   return s;
 }
 
-// 楽譜の進行に合わせて、楽譜の音符を光らせるタイマー（鍵盤は animate() が光らせる）
+// 楽譜の進行に合わせて、楽譜の音符を光らせるタイマー（鍵盤や指板は animate() が光らせる）
 function createTimer(qpm) {
   return new ABCJS.TimingCallbacks(visualObj, {
     qpm,
@@ -368,7 +430,7 @@ function createTimer(qpm) {
       if (!ev) {
         // 曲の終わり。リピートがオンなら、最初からもう一度
         stop();
-        if (repeat) play();
+        if (settings.repeat) play();
         else setStatus("おしまい");
         return;
       }
@@ -388,26 +450,22 @@ function createTimer(qpm) {
 async function changeTempoWhilePlaying() {
   const newQpm = currentQpm();
   if (!playing || newQpm === playQpm) return;
-  const myChange = ++tempoChangeId;
-
   if (!audioStarted) {
     // まだ鳴り始める前（最初の待ち時間）なら、新しい速さで始め直す
     stop();
     play();
     return;
   }
-
+  const gen = ++generation;
   let newSynth;
-  setStatus("速さを切り替えています…");
   try {
-    newSynth = await createSynth(newQpm);
+    newSynth = await getSynth(newQpm, () => setStatus("速さを切り替えています…"));
   } catch (err) {
     console.error(err);
     setStatus("速さの切り替えに失敗しました");
     return;
   }
-  // 準備している間に、止められたり、さらに速さが変えられたりしたら何もしない
-  if (myChange !== tempoChangeId || !playing) return;
+  if (gen !== generation || !playing) return; // 準備している間に、止められたり、さらに速さが変えられたりした
 
   // 今の位置（前の速さでの時刻）を、新しい速さでの時刻に直す
   const posMs = Math.max(0, ((performance.now() - startAt) * playQpm) / newQpm);
@@ -415,13 +473,25 @@ async function changeTempoWhilePlaying() {
   timer.stop();
   synth = newSynth;
   playQpm = newQpm;
-  synth.seek(posMs / 1000, "seconds"); // 鳴らし始める位置
+  synth.seek(posMs / 1000, "seconds");
   synth.start();
   timer = createTimer(newQpm);
   timer.start(posMs / 1000, "seconds");
   setTunes(newQpm);
   startAt = performance.now() - posMs;
   setStatus("");
+}
+
+/** 鳴っている音・タイマー・アニメーションを止める（画面はそのまま） */
+function stopAudio() {
+  generation++; // 準備中の再生や速さの切り替えを取り消す
+  clearTimeout(tempoDebounce);
+  cancelAnimationFrame(frameId);
+  clearTimeout(startTimeout);
+  if (synth) synth.stop();
+  if (timer) timer.stop();
+  synth = null;
+  timer = null;
 }
 
 // 一時停止：今の位置を覚えて音を止める。画面（光っている鍵盤など）はそのまま残す
@@ -436,50 +506,9 @@ function pause() {
   pausedQpm = playQpm;
   playing = false;
   paused = true;
-  tempoChangeId++;
-  clearTimeout(tempoDebounce);
-  cancelAnimationFrame(frameId);
-  clearTimeout(startTimeout);
-  if (synth) synth.stop();
-  if (timer) timer.stop();
-  synth = null;
-  timer = null;
+  stopAudio();
   setPlayButtons(false);
   setStatus("一時停止中。▶ で続きから再生します");
-}
-
-// 一時停止した位置から続ける（少し前から音が落ちてくるのを見せてから鳴らす）
-async function resume() {
-  playing = true;
-  paused = false;
-  setPlayButtons(true);
-  setStatus("音を準備しています…");
-  const qpm = currentQpm();
-  const posMs = (pausedMs * pausedQpm) / qpm; // 一時停止中に速さを変えたときは、位置を直す
-  try {
-    synth = await createSynth(qpm);
-  } catch (err) {
-    console.error(err);
-    setStatus("音の準備に失敗しました。通信状態を確認してください。");
-    stop();
-    return;
-  }
-  if (!playing) return;
-  timer = createTimer(qpm);
-  playQpm = qpm;
-  audioStarted = false;
-  setStatus("");
-  setTunes(qpm);
-  startAt = performance.now() - posMs + RESUME_LEAD_MS;
-  frameId = requestAnimationFrame(animate);
-  startTimeout = setTimeout(() => {
-    if (!playing) return;
-    startAt = performance.now() - posMs;
-    synth.seek(posMs / 1000, "seconds");
-    synth.start();
-    timer.start(posMs / 1000, "seconds");
-    audioStarted = true;
-  }, RESUME_LEAD_MS);
 }
 
 // 再生ボタン：再生中なら一時停止、そうでなければ再生（一時停止中なら続きから）
@@ -492,14 +521,7 @@ function stop() {
   if (paused) setStatus("");
   playing = false;
   paused = false;
-  tempoChangeId++; // 準備中の速さの切り替えを取り消す
-  clearTimeout(tempoDebounce);
-  cancelAnimationFrame(frameId);
-  clearTimeout(startTimeout);
-  if (synth) synth.stop();
-  if (timer) timer.stop();
-  synth = null;
-  timer = null;
+  stopAudio();
   clearLights();
   prepareRoll();
   setPlayButtons(false);
@@ -560,11 +582,11 @@ els.apply.addEventListener("click", () => loadAbc(els.abcText.value));
 els.keyWidth.addEventListener("input", () => setKeyWidth(Number(els.keyWidth.value)));
 els.fit.addEventListener("click", fitKeyboard);
 els.miniFit.addEventListener("click", fitKeyboard);
-// ウクレレ：次に押さえる場所の予告の出し方（選んだものは次回も使う）
-els.ukeHint.value = uke.hintMode;
-els.ukeHint.addEventListener("change", () => {
-  uke.hintMode = els.ukeHint.value;
-  localStorage.setItem("ukeHint", uke.hintMode);
+// ウクレレ・ギター：次に押さえる場所の予告の出し方（選んだものは次回も使う）
+els.hintMode.value = settings.hintMode;
+els.hintMode.addEventListener("change", () => {
+  saveSetting("hintMode", els.hintMode.value);
+  fretView.hintMode = settings.hintMode;
   if (!playing) prepareRoll();
 });
 // シークバー：動かしている間は時間だけ（止まっているときは画面も）動かし、指を離したらその位置へ移動する
@@ -586,21 +608,19 @@ els.seek.addEventListener("change", () => {
 els.instrument.addEventListener("change", () => {
   const wasPlaying = playing;
   if (playing || paused) stop();
-  instrument = els.instrument.value;
+  saveSetting("instrument", els.instrument.value);
   applyInstrument();
   if (wasPlaying) setStatus("楽器を切り替えたので止めました。もう一度 ▶ を押してください。");
 });
 els.miniPlay.addEventListener("click", togglePlay);
 // リピート（最後まで弾いたら最初から繰り返す）。オン・オフは次回も覚えている
-let repeat = localStorage.getItem("repeat") === "1";
 function showRepeat() {
-  els.repeat.setAttribute("aria-pressed", String(repeat));
+  els.repeat.setAttribute("aria-pressed", String(settings.repeat));
 }
 els.repeat.addEventListener("click", () => {
-  repeat = !repeat;
-  localStorage.setItem("repeat", repeat ? "1" : "0");
+  saveSetting("repeat", !settings.repeat);
   showRepeat();
-  setStatus(repeat ? "🔁 リピート：最後まで弾いたら最初から繰り返します" : "リピートをやめました");
+  setStatus(settings.repeat ? "🔁 リピート：最後まで弾いたら最初から繰り返します" : "リピートをやめました");
 });
 showRepeat();
 els.miniStop.addEventListener("click", stop);
@@ -637,3 +657,25 @@ els.fileInput.addEventListener("change", async () => {
 
 applyInstrument();
 loadAbc(SONGS[0].abc);
+
+// 自動テスト（tests/run.js）が中の状態を確かめるための窓口。画面の動きには関係しない
+window.gakufuDebug = {
+  state: () => ({
+    playing,
+    paused,
+    audioStarted,
+    playQpm,
+    posMs: playing ? performance.now() - startAt : paused ? pausedMs : 0,
+    instrument: settings.instrument,
+    settings: { ...settings },
+    tuneId,
+    keyCount: keyEls.size,
+    keyWidth: Number(els.keyWidth.value),
+  }),
+  fret: () => ({
+    strings: fretView.inst.strings.length,
+    estimated: fretView.estimated,
+    melody: fretView.melody.map((n) => ({ pitch: n.pitch, string: n.string, fret: n.fret, start: Math.round(n.start) })),
+    chords: fretView.chords.map((c) => ({ name: chordDisplayName(c.chord), start: Math.round(c.start), shape: fretView.shape(c.chord) })),
+  }),
+};

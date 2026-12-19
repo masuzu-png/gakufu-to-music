@@ -65,7 +65,7 @@
         <button id="narrow-btn" type="button" class="sub-btn piano-only" aria-label="鍵盤を細くする">－</button>
         <button id="wide-btn" type="button" class="sub-btn piano-only" aria-label="鍵盤を太くする">＋</button>
         <button id="mini-fit" type="button" class="sub-btn piano-only" aria-label="鍵盤の幅を自動に戻す">↔</button>
-        <select id="uke-hint" class="ukulele-only" aria-label="次に押さえる場所の予告">
+        <select id="hint-mode" class="fretted-only" aria-label="次に押さえる場所の予告">
           <option value="off">予告なし</option>
           <option value="ring">次の場所を輪で予告</option>
           <option value="shrink">縮む輪でタイミングも</option>
@@ -75,7 +75,7 @@
         <canvas id="roll" aria-label="次に弾く音が上から落ちてきます"></canvas>
         <div id="keyboard"></div>
       </div>
-      <canvas id="uke" class="ukulele-only" aria-label="ウクレレのメロディとコードの表示"></canvas>
+      <canvas id="fretboard" class="fretted-only" aria-label="ウクレレ・ギターのメロディとコードの表示"></canvas>
     </section>
 
     <section class="card">
@@ -92,12 +92,10 @@
   </main>
 
   <script src="vendor/abcjs-basic-min.js"></script>
-  <script src="vendor/jquery.min.js"></script>
-  <script src="vendor/xml2abc.js"></script>
   <script src="musicxml.js"></script>
   <script src="songs.js"></script>
   <script src="falling-notes.js"></script>
-  <script src="ukulele.js"></script>
+  <script src="fretted.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

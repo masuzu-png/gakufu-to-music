@@ -50,15 +50,24 @@ MusicXML は、楽譜アプリ（MuseScore など）や楽譜の読み取りア�
 |---|---|
 | `index.html` | 画面の骨組み |
 | `style.css` | 見た目 |
-| `app.js` | 再生と鍵盤を光らせる処理 |
+| `app.js` | 再生（最初から・一時停止から・シーク・リピートは同じ処理）、設定の保存、鍵盤を光らせる処理 |
 | `songs.js` | サンプル曲（ABC 記譜法） |
-| `falling-notes.js` | 落ちてくるノーツの表示 |
+| `falling-notes.js` | 落ちてくるノーツの表示（ピアノ） |
+| `fretted.js` | ウクレレ・ギターの表示（指板、流れるフレット番号、コードの押さえ方） |
+| `tests/run.js` | 自動テスト（下を参照） |
 | `musicxml.js` | MusicXML（.mxl の展開を含む）を ABC に変換する処理 |
 | `vendor/abcjs-basic-min.js` | 楽譜の表示と再生に使うライブラリ [abcjs](https://github.com/paulrosen/abcjs)（MIT ライセンス） |
 | `vendor/xml2abc.js` | MusicXML を ABC に変換するライブラリ [xml2abc-js](https://wim.vree.org/js/xml2abc-js_index.html)（Willem Vree 作、LGPL-3.0） |
 | `vendor/jquery.min.js` | xml2abc が使うライブラリ [jQuery](https://jquery.com/)（MIT ライセンス） |
 
-ピアノの音源は、再生するときにインターネットから読み込みます。
+`vendor/xml2abc.js` と `vendor/jquery.min.js` は、MusicXML ファイルを開いたときに初めて読み込みます（アプリを開いたときの通信量を減らすため）。
+
+ピアノの音源は、再生するときにインターネットから読み込みます。一度作った音は、同じ曲・速さ・楽器のあいだ使い回します（リピートや再生し直しで作り直さない）。
+
+## 自動テスト
+
+`node tests/run.js` で、アプリをブラウザ（Playwright）で開いて主な機能を確かめます（サンプル曲の読み込み、再生・一時停止・シーク・速さの変更・リピート、ウクレレとギターの押さえ方、設定の保存、MusicXML の読み込み、画面の大きさごとのはみ出し）。音は実際には鳴らしません。Node.js と Playwright が必要です。
+`tests/fixtures/` のテスト用 MusicXML は、このテストのために作ったものです。
 
 ## ウクレレ（ハイG）モード
 「楽器」で「ウクレレ（ハイG）」を選ぶと、鍵盤の代わりにウクレレの表示になる（選んだ楽器は次回も覚えている）。
