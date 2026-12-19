@@ -1,5 +1,5 @@
 // ウクレレ（ハイG：4弦から ソ・ド・ミ・ラ = G4 C4 E4 A4）の表示。
-// ウクレレを構えたときの向き（左がヘッド、上が 4弦）で、指板 1 つにまとめて表示する。
+// ウクレレを構えたときの向き（左がヘッド）で、指板 1 つにまとめて表示する。弦の並びは TAB 譜と同じ（上が 1弦）。
 // ・メロディ：弾く弦の上を「フレット番号」の棒が右から流れてきて、指板で押さえる場所がオレンジで光る
 // ・コード：押さえ方のフレット番号が、青い棒で弦の上を流れてくる（開放弦は流さない。メロディと重なるところはメロディだけ）。指板には今のコードをコードごとの色で出す
 // コード名は楽譜に書かれたもの（C、Am など）を使い、書かれていなければ音から推定する。
@@ -293,7 +293,7 @@ class UkuleleView {
     return this.chordColors.get(chordDisplayName(chord)) || CHORD_COLORS[0];
   }
 
-  // ウクレレを構えたときの向きで描く：左がヘッド（ナット）、右が胴。上の線が 4弦（ソ）、下の線が 1弦（ラ）。
+  // ウクレレを構えたときの向きで描く：左がヘッド（ナット）、右が胴。弦の並びは TAB 譜と同じで、上の線が 1弦（ラ）、下の線が 4弦（ソ）。
   // メロディは右から左へ弦の上を流れてきて、指板の右の線に届いたら弾く。
   draw(now) {
     const { ctx, width: W, height: H } = this;
@@ -307,7 +307,7 @@ class UkuleleView {
     const fretNumH = 16;
     const top = headerH + chordLaneH;
     const laneH = Math.min(120, (H - top - fretNumH) / 4);
-    const yOf = (s) => top + laneH * s + laneH / 2;
+    const yOf = (s) => top + laneH * (3 - s) + laneH / 2; // TAB 譜と同じ並び：上が 1弦（ラ）、下が 4弦（ソ）
     const bottom = top + laneH * 4;
 
     const labelW = 46;
