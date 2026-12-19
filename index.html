@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>楽譜 to ミュージック</title>
-  <link rel="stylesheet" href="style.css?v=20261219">
+  <link rel="stylesheet" href="style.css?v=20261219b">
 </head>
 <body>
   <header>
@@ -21,16 +21,12 @@
           📂 MusicXML ファイルを開く
           <input id="file-input" type="file" hidden>
         </label>
-        <span class="hint">.musicxml / .xml / .mxl</span>
       </div>
-      <p class="hint">楽譜アプリ（MuseScore など）や楽譜の読み取りアプリで書き出したファイルを開けます。</p>
+      <p class="hint">楽譜アプリ（MuseScore など）や楽譜の読み取りアプリで書き出したファイル（.musicxml / .xml / .mxl）を開けます。</p>
     </section>
 
-    <section class="card">
-      <div id="score"></div>
-    </section>
-
-    <section class="card controls">
+    <!-- 設定：楽器はいつも見える場所に、あまり変えないものは「表示の設定」の中にしまう -->
+    <section class="card settings">
       <label class="instrument">
         楽器
         <select id="instrument">
@@ -39,38 +35,47 @@
           <option value="guitar">🎸 ギター</option>
         </select>
       </label>
-      <button id="play-btn" type="button">▶ 再生</button>
-      <button id="stop-btn" type="button" disabled>■ 停止</button>
-      <label class="tempo">
-        速さ <span id="tempo-value">100%</span>
-        <input id="tempo" type="range" min="25" max="150" step="5" value="100">
-      </label>
-      <label class="tempo piano-only">
-        鍵盤の幅 <span id="key-width-value"></span>
-        <input id="key-width" type="range" min="12" max="60" step="2" value="36">
-      </label>
-      <button id="fit-btn" type="button" class="sub-btn piano-only">↔ 自動の幅に戻す</button>
-      <p id="status" role="status"></p>
+      <details id="settings-more">
+        <summary>⚙ 表示の設定</summary>
+        <div class="settings-body">
+          <label class="setting fretted-only">
+            次に押さえる場所の予告
+            <select id="hint-mode">
+              <option value="off">予告なし</option>
+              <option value="ring">次の場所を輪で予告</option>
+              <option value="shrink">縮む輪でタイミングも</option>
+            </select>
+          </label>
+          <label class="setting piano-only">
+            鍵盤の幅 <span id="key-width-value"></span>
+            <input id="key-width" type="range" min="12" max="60" step="2" value="36">
+          </label>
+          <button id="fit-btn" type="button" class="sub-btn piano-only">↔ 鍵盤の幅を自動に戻す</button>
+        </div>
+      </details>
     </section>
 
+    <section id="score-card" class="card">
+      <div id="score"></div>
+    </section>
+
+    <!-- 練習の場所：操作ボタンと、鍵盤（ピアノ）または指板（ウクレレ・ギター）。画面の下に固定して、横画面でも隠れないようにする -->
     <section class="card keyboard-card">
-      <!-- 鍵盤のすぐ上の操作ボタン（横画面でも隠れないように、鍵盤と一緒に固定） -->
-      <div class="kb-toolbar">
-        <button id="mini-play" type="button" aria-label="再生">▶</button>
-        <button id="mini-stop" type="button" aria-label="停止" disabled>■</button>
+      <div class="kb-toolbar" id="toolbar">
+        <button id="play-btn" type="button" aria-label="再生">▶<span class="kb-toolbar-label"> 再生</span></button>
+        <button id="stop-btn" type="button" aria-label="停止" disabled>■</button>
         <button id="repeat-btn" type="button" class="sub-btn" aria-pressed="false" aria-label="リピート（最後まで弾いたら最初から繰り返す）">🔁<span class="kb-toolbar-label"> リピート</span></button>
+        <div class="tempo-ctl" role="group" aria-label="速さ">
+          <span class="kb-toolbar-label">速さ</span>
+          <button id="slower-btn" type="button" class="sub-btn" aria-label="遅くする">－</button>
+          <button id="tempo-value" type="button" class="tempo-value" aria-label="速さを 100% に戻す">100%</button>
+          <button id="faster-btn" type="button" class="sub-btn" aria-label="速くする">＋</button>
+        </div>
+        <button id="score-btn" type="button" class="sub-btn" aria-pressed="true" aria-label="楽譜を表示する">🎼<span class="kb-toolbar-label"> 楽譜</span></button>
         <input id="seek" type="range" min="0" max="1000" step="1" value="0" aria-label="再生する位置" />
         <span id="seek-time" class="seek-time">0:00</span>
-        <span class="kb-toolbar-label piano-only">鍵盤の幅</span>
-        <button id="narrow-btn" type="button" class="sub-btn piano-only" aria-label="鍵盤を細くする">－</button>
-        <button id="wide-btn" type="button" class="sub-btn piano-only" aria-label="鍵盤を太くする">＋</button>
-        <button id="mini-fit" type="button" class="sub-btn piano-only" aria-label="鍵盤の幅を自動に戻す">↔</button>
-        <select id="hint-mode" class="fretted-only" aria-label="次に押さえる場所の予告">
-          <option value="off">予告なし</option>
-          <option value="ring">次の場所を輪で予告</option>
-          <option value="shrink">縮む輪でタイミングも</option>
-        </select>
       </div>
+      <p id="status" role="status"></p>
       <div id="keyboard-scroll" class="piano-only">
         <canvas id="roll" aria-label="次に弾く音が上から落ちてきます"></canvas>
         <div id="keyboard"></div>
@@ -92,10 +97,10 @@
   </main>
 
   <script src="vendor/abcjs-basic-min.js"></script>
-  <script src="musicxml.js?v=20261219"></script>
-  <script src="songs.js?v=20261219"></script>
-  <script src="falling-notes.js?v=20261219"></script>
-  <script src="fretted.js?v=20261219"></script>
-  <script src="app.js?v=20261219"></script>
+  <script src="musicxml.js?v=20261219b"></script>
+  <script src="songs.js?v=20261219b"></script>
+  <script src="falling-notes.js?v=20261219b"></script>
+  <script src="fretted.js?v=20261219b"></script>
+  <script src="app.js?v=20261219b"></script>
 </body>
 </html>

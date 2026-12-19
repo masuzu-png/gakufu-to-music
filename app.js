@@ -14,8 +14,11 @@ const els = {
   score: document.getElementById("score"),
   play: document.getElementById("play-btn"),
   stop: document.getElementById("stop-btn"),
-  tempo: document.getElementById("tempo"),
   tempoValue: document.getElementById("tempo-value"),
+  slower: document.getElementById("slower-btn"),
+  faster: document.getElementById("faster-btn"),
+  scoreBtn: document.getElementById("score-btn"),
+  toolbar: document.getElementById("toolbar"),
   status: document.getElementById("status"),
   keyboard: document.getElementById("keyboard"),
   keyboardScroll: document.getElementById("keyboard-scroll"),
@@ -26,12 +29,7 @@ const els = {
   keyWidth: document.getElementById("key-width"),
   keyWidthValue: document.getElementById("key-width-value"),
   fit: document.getElementById("fit-btn"),
-  miniPlay: document.getElementById("mini-play"),
-  miniStop: document.getElementById("mini-stop"),
   repeat: document.getElementById("repeat-btn"),
-  narrow: document.getElementById("narrow-btn"),
-  wide: document.getElementById("wide-btn"),
-  miniFit: document.getElementById("mini-fit"),
   instrument: document.getElementById("instrument"),
   seek: document.getElementById("seek"),
   hintMode: document.getElementById("hint-mode"),
@@ -60,12 +58,14 @@ let tempoDebounce = 0;
 
 // ---------- 設定（次に開いたときも使う） ----------
 // 保存する名前は、前の版で保存したものもそのまま読めるように変えない
-const STORAGE_KEYS = { instrument: "instrument", hintMode: "ukeHint", repeat: "repeat" };
+const STORAGE_KEYS = { instrument: "instrument", hintMode: "ukeHint", repeat: "repeat", scoreHidden: "scoreHidden" };
 const settings = {
   instrument: pick(localStorage.getItem(STORAGE_KEYS.instrument), ["piano", "ukulele", "guitar"], "piano"),
   hintMode: pick(localStorage.getItem(STORAGE_KEYS.hintMode), ["off", "ring", "shrink"], "off"),
   repeat: localStorage.getItem(STORAGE_KEYS.repeat) === "1",
+  scoreHidden: localStorage.getItem(STORAGE_KEYS.scoreHidden) === "1", // 楽譜を隠して、ノーツと鍵盤（指板）を大きく出す
 };
+let tempoPercent = 100; // 速さ（楽譜の速さに対する %）。曲ごとに変えることが多いので保存しない
 function pick(value, allowed, fallback) {
   return allowed.includes(value) ? value : fallback;
 }
@@ -104,7 +104,7 @@ function loadAbc(abc) {
 }
 
 function currentQpm() {
-  return visualObj.getBpm() * (Number(els.tempo.value) / 100);
+  return visualObj.getBpm() * (tempoPercent / 100);
 }
 
 // 落ちてくるノーツを、再生前の状態（最初の音が上から見え始めたところ）で描く
@@ -252,11 +252,22 @@ function fitHeights() {
   const h = window.innerHeight;
   // タブレット（短い辺が 600px 以上）では、ノーツと鍵盤をより大きくする
   const tablet = Math.min(window.innerWidth, window.innerHeight) >= 600;
-  rollHeight = Math.round(Math.max(70, Math.min(tablet ? 360 : 200, h * 0.3)));
-  const keyH = Math.round(Math.max(60, Math.min(tablet ? 220 : 150, h * 0.2)));
+  let keyH;
+  if (settings.scoreHidden) {
+    // 楽譜を隠しているときは、画面の高さのほとんどをノーツと鍵盤（指板）に使う
+    const avail = Math.max(200, h - els.toolbar.offsetHeight - 48);
+    keyH = Math.round(Math.max(60, Math.min(tablet ? 260 : 170, avail * 0.32)));
+    rollHeight = Math.round(Math.max(70, Math.min(tablet ? 760 : 520, avail - keyH)));
+  } else {
+    rollHeight = Math.round(Math.max(70, Math.min(tablet ? 360 : 200, h * 0.3)));
+    keyH = Math.round(Math.max(60, Math.min(tablet ? 220 : 150, h * 0.2)));
+  }
   els.keyboard.style.setProperty("--key-h", `${keyH}px`);
   roll.resize(els.keyboard.offsetWidth, rollHeight);
   fretView.resize(Math.max(0, els.keyboardCard.clientWidth - 16), rollHeight + keyH);
+  // 練習の場所（操作ボタン＋鍵盤・指板）が画面の 6 割以下なら、画面の下に固定する。
+  // それより高いとき（楽譜を隠したとき・スマホの横画面）は固定せず、ふつうにスクロールする
+  els.keyboardCard.classList.toggle("pinned", els.keyboardCard.offsetHeight <= h * 0.6);
   if (!playing) prepareRoll();
 }
 
@@ -356,6 +367,7 @@ function play() {
     setStatus("このブラウザでは音を鳴らせません");
     return;
   }
+  showPracticeArea();
   const qpm = currentQpm();
   if (paused) {
     // 一時停止中に速さを変えたときは、位置を新しい速さに直す
@@ -543,13 +555,12 @@ document.addEventListener("visibilitychange", keepScreenOn);
 document.addEventListener("click", keepScreenOn);
 keepScreenOn();
 
-// 再生ボタン・停止ボタン（上の大きいものと、鍵盤の上の小さいもの）の状態をそろえる
+// 再生ボタン（再生中は一時停止ボタンになる）と停止ボタンの表示
 function setPlayButtons(isPlaying) {
-  els.play.disabled = els.miniPlay.disabled = false;
-  els.play.textContent = isPlaying ? "⏸ 一時停止" : paused ? "▶ 続きから" : "▶ 再生";
-  els.miniPlay.textContent = isPlaying ? "⏸" : "▶";
-  els.miniPlay.setAttribute("aria-label", isPlaying ? "一時停止" : "再生");
-  els.stop.disabled = els.miniStop.disabled = !isPlaying && !paused;
+  const [icon, label] = isPlaying ? ["⏸", "一時停止"] : paused ? ["▶", "続きから"] : ["▶", "再生"];
+  els.play.innerHTML = `${icon}<span class="kb-toolbar-label"> ${label}</span>`;
+  els.play.setAttribute("aria-label", label);
+  els.stop.disabled = !isPlaying && !paused;
 }
 
 function setStatus(text) {
@@ -568,20 +579,46 @@ SONGS.forEach((song, i) => {
 els.songSelect.addEventListener("change", () => loadAbc(SONGS[els.songSelect.value].abc));
 els.play.addEventListener("click", togglePlay);
 els.stop.addEventListener("click", stop);
-els.tempo.addEventListener("input", () => {
-  els.tempoValue.textContent = `${els.tempo.value}%`;
+// 速さ：－ ＋ で 5% ずつ（25%〜150%）。数字を押すと 100% に戻る
+function setTempo(percent) {
+  tempoPercent = Math.max(25, Math.min(150, percent));
+  els.tempoValue.textContent = `${tempoPercent}%`;
+  els.slower.disabled = tempoPercent <= 25;
+  els.faster.disabled = tempoPercent >= 150;
   if (playing) {
-    // スライダーを動かしている間は待ち、止めてから 0.3 秒後に切り替える
+    // 続けて押している間は待ち、押し終わってから 0.4 秒後に切り替える
     clearTimeout(tempoDebounce);
-    tempoDebounce = setTimeout(changeTempoWhilePlaying, 300);
+    tempoDebounce = setTimeout(changeTempoWhilePlaying, 400);
   } else {
     prepareRoll();
   }
+}
+els.slower.addEventListener("click", () => setTempo(tempoPercent - 5));
+els.faster.addEventListener("click", () => setTempo(tempoPercent + 5));
+els.tempoValue.addEventListener("click", () => setTempo(100));
+
+// 楽譜の表示・非表示（隠すと、ノーツと鍵盤・指板を大きく出す）。次回も覚えている
+function applyScoreHidden() {
+  document.body.classList.toggle("score-hidden", settings.scoreHidden);
+  els.scoreBtn.setAttribute("aria-pressed", String(!settings.scoreHidden));
+  els.scoreBtn.setAttribute("aria-label", settings.scoreHidden ? "楽譜を表示する" : "楽譜を隠す");
+  fitHeights();
+  fitKeyboard();
+}
+els.scoreBtn.addEventListener("click", () => {
+  saveSetting("scoreHidden", !settings.scoreHidden);
+  applyScoreHidden();
+  showPracticeArea();
 });
+
+/** 練習の場所が画面からはみ出していたら、全体が見えるところまでスクロールする */
+function showPracticeArea() {
+  const r = els.keyboardCard.getBoundingClientRect();
+  if (r.top < 0 || r.bottom > window.innerHeight + 1) els.keyboardCard.scrollIntoView({ block: "end", behavior: "smooth" });
+}
 els.apply.addEventListener("click", () => loadAbc(els.abcText.value));
 els.keyWidth.addEventListener("input", () => setKeyWidth(Number(els.keyWidth.value)));
 els.fit.addEventListener("click", fitKeyboard);
-els.miniFit.addEventListener("click", fitKeyboard);
 // ウクレレ・ギター：次に押さえる場所の予告の出し方（選んだものは次回も使う）
 els.hintMode.value = settings.hintMode;
 els.hintMode.addEventListener("change", () => {
@@ -612,7 +649,6 @@ els.instrument.addEventListener("change", () => {
   applyInstrument();
   if (wasPlaying) setStatus("楽器を切り替えたので止めました。もう一度 ▶ を押してください。");
 });
-els.miniPlay.addEventListener("click", togglePlay);
 // リピート（最後まで弾いたら最初から繰り返す）。オン・オフは次回も覚えている
 function showRepeat() {
   els.repeat.setAttribute("aria-pressed", String(settings.repeat));
@@ -623,9 +659,6 @@ els.repeat.addEventListener("click", () => {
   setStatus(settings.repeat ? "🔁 リピート：最後まで弾いたら最初から繰り返します" : "リピートをやめました");
 });
 showRepeat();
-els.miniStop.addEventListener("click", stop);
-els.narrow.addEventListener("click", () => setKeyWidth(Number(els.keyWidth.value) - 4));
-els.wide.addEventListener("click", () => setKeyWidth(Number(els.keyWidth.value) + 4));
 // 画面の向きや大きさが変わったら高さを合わせ直す
 window.addEventListener("resize", () => {
   fitHeights();
@@ -656,6 +689,7 @@ els.fileInput.addEventListener("change", async () => {
 });
 
 applyInstrument();
+applyScoreHidden();
 loadAbc(SONGS[0].abc);
 
 // 自動テスト（tests/run.js）が中の状態を確かめるための窓口。画面の動きには関係しない
@@ -671,6 +705,7 @@ window.gakufuDebug = {
     tuneId,
     keyCount: keyEls.size,
     keyWidth: Number(els.keyWidth.value),
+    tempoPercent,
   }),
   fret: () => ({
     strings: fretView.inst.strings.length,

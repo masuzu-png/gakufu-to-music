@@ -77,24 +77,21 @@ body.fretted .piano-only, body.piano .fretted-only { display: none !important; }
 #fretboard { display: block; margin: 0 8px; border-radius: 8px; }
 .instrument { display: flex; flex-direction: column; font-size: 0.9rem; width: 100%; }
 .instrument select { margin-top: 4px; }
+/* 表示の設定（開いたときだけ見える） */
+#settings-more { margin-top: 10px; }
+.settings-body { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-top: 8px; }
+.setting { display: flex; flex-direction: column; flex: 1; min-width: 180px; font-size: 0.9rem; }
+.setting select { margin-top: 4px; }
+
+/* 楽譜を隠しているとき */
+body.score-hidden #score-card { display: none; }
 
 .sub-btn { background: #fff; color: var(--accent); border: 1px solid var(--accent); }
 button:disabled { background: #a0aec0; }
 
-.controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-.tempo {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-width: 160px;
-  font-size: 0.9rem;
-}
-#status { width: 100%; margin: 0; min-height: 1.2em; font-size: 0.9rem; color: #4a5568; }
+/* お知らせ（音の準備中・一時停止中など）。何もないときは場所を取らない */
+#status { margin: 0 8px 6px; font-size: 0.85rem; color: #4a5568; }
+#status:empty { display: none; }
 
 /* 楽譜は広い画面で大きくなりすぎないようにする */
 #score { max-width: 900px; margin: 0 auto; }
@@ -104,18 +101,23 @@ button:disabled { background: #a0aec0; }
 
 /* ---------- 鍵盤 ---------- */
 /* 楽譜をスクロールしても鍵盤が画面の下に見えるようにする */
-.keyboard-card { padding: 8px 0; position: sticky; bottom: 0; z-index: 2; }
+/* 画面の高さに余裕があるときだけ固定する（高すぎると、上の「曲を選ぶ」などに重なって押せなくなるため） */
+.keyboard-card { padding: 8px 0; z-index: 2; }
+.keyboard-card.pinned { position: sticky; bottom: 0; }
 #keyboard-scroll { overflow-x: auto; padding: 0 8px; }
 .kb-toolbar { display: flex; align-items: center; gap: 6px; padding: 0 8px 6px; }
-.kb-toolbar button { min-height: 36px; min-width: 40px; padding: 4px 10px; }
+.kb-toolbar button { min-height: 36px; min-width: 38px; padding: 4px 9px; }
 .kb-toolbar-label { font-size: 0.8rem; color: #4a5568; }
+.kb-toolbar button .kb-toolbar-label { color: inherit; }
+/* 速さ：－ 100% ＋（数字を押すと 100% に戻る） */
+.tempo-ctl { display: flex; align-items: center; gap: 2px; }
+.tempo-ctl .kb-toolbar-label { margin-right: 4px; }
+.kb-toolbar .tempo-value { min-width: 52px; padding: 4px 2px; background: #fff; color: var(--text); border: 1px solid #cbd5e0; font-variant-numeric: tabular-nums; }
+/* オン・オフのボタン（リピート・楽譜）：オンのときは塗りつぶし */
+#repeat-btn, #score-btn { padding: 4px 8px; }
+#repeat-btn[aria-pressed="true"], #score-btn[aria-pressed="true"] { background: var(--accent); color: #fff; }
 /* 再生位置のバー（シークバー）：残りの幅いっぱいに広げる */
 #seek { flex: 1; min-width: 70px; margin: 0 4px; }
-/* リピート：オンのときは塗りつぶし */
-#repeat-btn { padding: 4px 8px; }
-#repeat-btn .kb-toolbar-label { color: inherit; }
-#repeat-btn[aria-pressed="true"] { background: var(--accent); color: #fff; }
-#hint-mode { min-height: 36px; max-width: 46%; font-size: 0.85rem; }
 .seek-time { font-size: 0.8rem; color: #4a5568; min-width: 5.5em; text-align: right; font-variant-numeric: tabular-nums; }
 @media (max-width: 599px) {
   .kb-toolbar-label { display: none !important; }

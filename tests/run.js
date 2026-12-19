@@ -64,7 +64,7 @@ async function openPage(browser, viewport, { storage } = {}) {
     }, storage);
   }
   await page.goto(page.baseUrl || BASE);
-  await page.waitForSelector("#score svg");
+  await page.waitForSelector("#score svg", { state: "attached" });
   return page;
 }
 
@@ -122,7 +122,7 @@ let BASE = "";
       let a = await audio(page);
       check("再生：待ち時間のあとで鳴り始める", s.playing && s.audioStarted && a.starts === 1, `starts=${a.starts}`);
 
-      await page.click("#mini-play"); // 一時停止
+      await page.click("#play-btn"); // 再生中に押すと一時停止
       s = await state(page);
       check("一時停止：位置を覚えて止まる", !s.playing && s.paused && s.posMs > 100, `位置 ${Math.round(s.posMs)}ms`);
       check("一時停止：ボタンが「続きから」になる", (await page.textContent("#play-btn")).includes("続きから"));
@@ -135,14 +135,16 @@ let BASE = "";
       check("続きから：音を作り直さない（同じ曲・速さ・楽器）", a.builds === 1, `builds=${a.builds}`);
 
       // 速さの変更（再生中）
-      await page.$eval("#tempo", (el) => { el.value = "50"; el.dispatchEvent(new Event("input")); });
-      await wait(page, 800);
+      for (let i = 0; i < 10; i++) await page.click("#slower-btn"); // 100% → 50%
+      check("速さ：－ で 5% ずつ下がる", (await page.textContent("#tempo-value")) === "50%");
+      await wait(page, 900);
       s = await state(page);
       const base = await page.evaluate(() => visualObj.getBpm());
       a = await audio(page);
       check("速さの変更：再生を止めずに切り替わる", s.playing && Math.abs(s.playQpm - base * 0.5) < 1e-6 && a.builds === 2, `qpm=${s.playQpm}`);
-      await page.$eval("#tempo", (el) => { el.value = "100"; el.dispatchEvent(new Event("input")); });
-      await wait(page, 800);
+      await page.click("#tempo-value"); // 数字を押すと 100% に戻る
+      check("速さ：数字を押すと 100% に戻る", (await page.textContent("#tempo-value")) === "100%");
+      await wait(page, 900);
 
       // シーク（止まっているとき）
       await page.click("#stop-btn");
@@ -154,7 +156,8 @@ let BASE = "";
 
       // リピート：短い曲を速く再生して、最後まで行ったら最初からもう一度鳴るか
       await page.selectOption("#song-select", "2");
-      await page.$eval("#tempo", (el) => { el.value = "150"; el.dispatchEvent(new Event("input")); });
+      for (let i = 0; i < 10; i++) await page.click("#faster-btn"); // 150% まで（それ以上は押せない）
+      check("速さ：150% で止まる", (await page.textContent("#tempo-value")) === "150%" && (await page.isDisabled("#faster-btn")));
       await page.click("#repeat-btn");
       check("リピート：ボタンがオンになる", (await page.getAttribute("#repeat-btn", "aria-pressed")) === "true");
       const len = await page.evaluate(() => tuneLengthMs(currentQpm()));
@@ -209,17 +212,40 @@ let BASE = "";
       check("ギター：表にないコードも押さえ方が見つかる", auto.every((s) => s.length === 6 && s.some((x) => x > 0)), JSON.stringify(auto));
 
       // 予告の設定と、楽器の設定が次回も残るか
+      await page.click("#settings-more summary"); // 「表示の設定」を開く
       await page.selectOption("#hint-mode", "shrink");
       await page.click("#play-btn");
       await wait(page, 2600);
       check("ギター：再生できる", (await state(page)).audioStarted);
       await page.click("#stop-btn");
       await page.reload();
-      await page.waitForSelector("#score svg");
+      await page.waitForSelector("#score svg", { state: "attached" });
       check("設定が次回も残る（楽器・予告）", (await page.inputValue("#instrument")) === "guitar" && (await page.inputValue("#hint-mode")) === "shrink");
       await page.selectOption("#instrument", "piano");
       check("ピアノに戻すと鍵盤が出る", await page.$eval("#keyboard-scroll", (el) => el.offsetHeight > 0));
       check("ページのエラーなし（ウクレレ・ギター）", page.errors.length === 0, page.errors.join(" | "));
+      await page.close();
+    }
+
+    // ---------- 3b. 楽譜を隠す ----------
+    {
+      const page = await openPage(browser, { width: 412, height: 900 }, { storage: {} });
+      const rollBefore = await page.$eval("#roll", (el) => el.offsetHeight);
+      await page.click("#score-btn");
+      const hidden = await page.$eval("#score-card", (el) => el.offsetHeight === 0);
+      const rollAfter = await page.$eval("#roll", (el) => el.offsetHeight);
+      check("楽譜を隠す：楽譜が消えて、落ちてくるノーツが高くなる", hidden && rollAfter > rollBefore, `${rollBefore} → ${rollAfter}px`);
+      const cardH = await page.$eval(".keyboard-card", (el) => el.offsetHeight);
+      check("楽譜を隠す：練習の場所が画面に収まる", cardH <= 900, `${cardH}px`);
+      await page.selectOption("#instrument", "ukulele");
+      const fretH = await page.$eval("#fretboard", (el) => el.offsetHeight);
+      check("楽譜を隠す：ウクレレの指板も大きくなる", fretH > 400, `${fretH}px`);
+      await page.reload();
+      await page.waitForSelector("#score svg", { state: "attached" });
+      check("楽譜を隠す：次回も覚えている", await page.$eval("#score-card", (el) => el.offsetHeight === 0));
+      await page.click("#score-btn");
+      check("楽譜を表示に戻せる", await page.$eval("#score-card", (el) => el.offsetHeight > 0));
+      check("ページのエラーなし（楽譜を隠す）", page.errors.length === 0, page.errors.join(" | "));
       await page.close();
     }
 
@@ -273,6 +299,21 @@ let BASE = "";
         });
         const ok = m.toolbar <= 1 && (instrument === "piano" ? m.keyboard <= 1 : m.fret[0] > 0 && m.fret[0] <= m.card && m.fret[1] > 100);
         check(`画面「${name}・${instrument === "piano" ? "ピアノ" : "ギター"}」：はみ出さない`, ok, JSON.stringify(m));
+        // 練習の場所が、上の「曲を選ぶ」や「楽器」に重なって押せなくなっていないか（楽譜を表示・非表示の両方）
+        for (const hide of [false, true]) {
+          if (hide) await page.click("#score-btn");
+          await page.evaluate(() => window.scrollTo(0, 0));
+          await wait(page, 100);
+          const covered = await page.evaluate(() =>
+            ["song-select", "instrument"].filter((id) => {
+              const el = document.getElementById(id);
+              const r = el.getBoundingClientRect();
+              if (r.bottom > innerHeight) return false; // 画面の外なら、スクロールすれば押せる
+              return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) !== el;
+            })
+          );
+          check(`画面「${name}・${instrument === "piano" ? "ピアノ" : "ギター"}${hide ? "・楽譜なし" : ""}」：曲と楽器の選択が隠れない`, covered.length === 0, covered.join(", "));
+        }
         await page.close();
       }
     }
