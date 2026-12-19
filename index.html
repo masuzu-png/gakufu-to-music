@@ -56,6 +56,8 @@
       <div class="kb-toolbar">
         <button id="mini-play" type="button" aria-label="再生">▶</button>
         <button id="mini-stop" type="button" aria-label="停止" disabled>■</button>
+        <input id="seek" type="range" min="0" max="1000" step="1" value="0" aria-label="再生する位置" />
+        <span id="seek-time" class="seek-time">0:00</span>
         <span class="kb-toolbar-label piano-only">鍵盤の幅</span>
         <button id="narrow-btn" type="button" class="sub-btn piano-only" aria-label="鍵盤を細くする">－</button>
         <button id="wide-btn" type="button" class="sub-btn piano-only" aria-label="鍵盤を太くする">＋</button>

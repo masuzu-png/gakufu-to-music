@@ -31,6 +31,8 @@ const els = {
   wide: document.getElementById("wide-btn"),
   miniFit: document.getElementById("mini-fit"),
   instrument: document.getElementById("instrument"),
+  seek: document.getElementById("seek"),
+  seekTime: document.getElementById("seek-time"),
   uke: document.getElementById("uke"),
   keyboardCard: document.querySelector(".keyboard-card"),
 };
@@ -88,8 +90,17 @@ function currentQpm() {
 // 落ちてくるノーツを、再生前の状態（最初の音が上から見え始めたところ）で描く
 function prepareRoll() {
   if (!visualObj) return;
-  setTunes(currentQpm());
-  drawFrame(-LEAD_IN_MS);
+  const qpm = currentQpm();
+  setTunes(qpm);
+  if (paused) {
+    // 一時停止中は、止めた位置の画面のままにする（速さを変えたときは位置を直す）
+    const posMs = (pausedMs * pausedQpm) / qpm;
+    drawFrame(posMs);
+    updateSeekBar(posMs, qpm);
+  } else {
+    drawFrame(-LEAD_IN_MS);
+    updateSeekBar(0, qpm);
+  }
 }
 
 // 今の楽器の表示（ピアノの落ちてくるノーツ、またはウクレレ）に、楽譜と速さを渡す
@@ -226,7 +237,58 @@ function clearLights() {
 function animate() {
   const now = performance.now() - startAt;
   drawFrame(now);
+  if (!seeking) updateSeekBar(now, playQpm);
   frameId = requestAnimationFrame(animate);
+}
+
+// ---------- 再生位置のバー（シークバー） ----------
+
+let seeking = false; // バーを指で動かしている間
+
+/** 曲全体の長さ（ミリ秒、速さ qpm のとき） */
+let lengthCache = { obj: null, qpm: 0, ms: 0 };
+function tuneLengthMs(qpm) {
+  if (!visualObj) return 0;
+  if (lengthCache.obj !== visualObj || lengthCache.qpm !== qpm) {
+    const events = visualObj.setTiming(qpm, 0);
+    lengthCache = { obj: visualObj, qpm, ms: events.length ? events[events.length - 1].milliseconds : 0 };
+  }
+  return lengthCache.ms;
+}
+
+function formatTime(ms) {
+  const sec = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+}
+
+/** バーと時間の表示を、位置 posMs（速さ qpm のときのミリ秒）に合わせる */
+function updateSeekBar(posMs, qpm) {
+  const total = tuneLengthMs(qpm) || 1;
+  els.seek.value = String(Math.round((Math.min(Math.max(posMs, 0), total) / total) * 1000));
+  const wide = window.innerWidth >= 600;
+  els.seekTime.textContent = wide ? `${formatTime(posMs)} / ${formatTime(total)}` : formatTime(posMs);
+}
+
+/** バーで選んだ位置へ移動する。再生中なら、その位置から続けて鳴らす */
+function seekTo(fraction) {
+  if (!visualObj) return;
+  const wasPlaying = playing;
+  const qpm = wasPlaying ? playQpm : currentQpm();
+  const posMs = tuneLengthMs(qpm) * fraction;
+  if (playing) {
+    if (audioStarted) pause();
+    else stop();
+  }
+  // 一時停止の状態にして、その位置を覚える
+  paused = true;
+  pausedMs = posMs;
+  pausedQpm = qpm;
+  setTunes(qpm);
+  drawFrame(posMs);
+  updateSeekBar(posMs, qpm);
+  setPlayButtons(false);
+  if (wasPlaying) resume();
+  else setStatus("▶ を押すと、この位置から再生します");
 }
 
 function clearScoreHighlight() {
@@ -489,6 +551,22 @@ els.apply.addEventListener("click", () => loadAbc(els.abcText.value));
 els.keyWidth.addEventListener("input", () => setKeyWidth(Number(els.keyWidth.value)));
 els.fit.addEventListener("click", fitKeyboard);
 els.miniFit.addEventListener("click", fitKeyboard);
+// シークバー：動かしている間は時間だけ（止まっているときは画面も）動かし、指を離したらその位置へ移動する
+els.seek.addEventListener("input", () => {
+  if (!visualObj) return;
+  seeking = true;
+  const qpm = playing ? playQpm : currentQpm();
+  const posMs = (tuneLengthMs(qpm) * Number(els.seek.value)) / 1000;
+  els.seekTime.textContent = formatTime(posMs) + (window.innerWidth >= 600 ? ` / ${formatTime(tuneLengthMs(qpm))}` : "");
+  if (!playing) {
+    setTunes(qpm);
+    drawFrame(posMs);
+  }
+});
+els.seek.addEventListener("change", () => {
+  seeking = false;
+  seekTo(Number(els.seek.value) / 1000);
+});
 els.instrument.addEventListener("change", () => {
   const wasPlaying = playing;
   if (playing || paused) stop();
