@@ -32,6 +32,7 @@ const els = {
   miniFit: document.getElementById("mini-fit"),
   instrument: document.getElementById("instrument"),
   seek: document.getElementById("seek"),
+  ukeHint: document.getElementById("uke-hint"),
   seekTime: document.getElementById("seek-time"),
   uke: document.getElementById("uke"),
   keyboardCard: document.querySelector(".keyboard-card"),
@@ -58,6 +59,7 @@ let tempoDebounce = 0;
 
 const roll = new FallingNotes(els.roll, () => keyEls);
 const uke = new UkuleleView(els.uke);
+uke.hintMode = ["off", "ring", "shrink"].includes(localStorage.getItem("ukeHint")) ? localStorage.getItem("ukeHint") : "off";
 let instrument = localStorage.getItem("instrument") === "ukulele" ? "ukulele" : "piano";
 let keyHeight = 150;
 
@@ -551,6 +553,13 @@ els.apply.addEventListener("click", () => loadAbc(els.abcText.value));
 els.keyWidth.addEventListener("input", () => setKeyWidth(Number(els.keyWidth.value)));
 els.fit.addEventListener("click", fitKeyboard);
 els.miniFit.addEventListener("click", fitKeyboard);
+// ウクレレ：次に押さえる場所の予告の出し方（選んだものは次回も使う）
+els.ukeHint.value = uke.hintMode;
+els.ukeHint.addEventListener("change", () => {
+  uke.hintMode = els.ukeHint.value;
+  localStorage.setItem("ukeHint", uke.hintMode);
+  if (!playing) prepareRoll();
+});
 // シークバー：動かしている間は時間だけ（止まっているときは画面も）動かし、指を離したらその位置へ移動する
 els.seek.addEventListener("input", () => {
   if (!visualObj) return;

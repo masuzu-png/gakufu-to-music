@@ -111,6 +111,7 @@ button:disabled { background: #a0aec0; }
 .kb-toolbar-label { font-size: 0.8rem; color: #4a5568; }
 /* 再生位置のバー（シークバー）：残りの幅いっぱいに広げる */
 #seek { flex: 1; min-width: 70px; margin: 0 4px; }
+#uke-hint { min-height: 36px; max-width: 46%; font-size: 0.85rem; }
 .seek-time { font-size: 0.8rem; color: #4a5568; min-width: 5.5em; text-align: right; font-variant-numeric: tabular-nums; }
 @media (max-width: 599px) {
   .kb-toolbar-label { display: none !important; }

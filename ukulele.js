@@ -229,6 +229,9 @@ class UkuleleView {
     this.chordBars = [];
     this.chordColors = new Map();
     this.maxFret = 5;
+    this.beatMs = 500;
+    // 次に押さえる場所の予告："off"（出さない）、"ring"（輪で予告）、"shrink"（輪が縮んでタイミングも知らせる）
+    this.hintMode = "off";
   }
 
   setTune(visualObj, qpm) {
@@ -262,6 +265,7 @@ class UkuleleView {
     this.chordBars = chordBarsWithoutMelody(this.chords, this.melody);
     const frets = this.melody.map((n) => n.fret).concat(this.chords.flatMap((c) => ukuleleShape(c.chord)));
     this.maxFret = Math.min(12, Math.max(5, ...frets));
+    this.beatMs = 60000 / qpm; // 1 拍の長さ（次のコードを予告し始める時間に使う）
   }
 
   resize(width, height) {
@@ -286,6 +290,44 @@ class UkuleleView {
       }
     }
     return { cur, next };
+  }
+
+  /**
+   * 次に押さえる場所を、指板に「輪」で予告する。
+   * ・メロディ：次の音の場所に濃い青の輪（鳴ったら今までどおり塗りつぶしの丸になる）
+   * ・コード：切り替わる 1 拍前から、次のコードの押さえる場所にそのコードの色の輪
+   * "shrink" のときは、輪が大きいところから縮んでいき、ちょうど点の大きさになったときが弾くタイミング
+   */
+  drawHints(now, { sounding, next, fretX, yOf, r }) {
+    const shrink = this.hintMode === "shrink";
+    const leadMs = Math.max(this.beatMs, 600); // この時間だけ前から予告する
+    const ring = (x, y, color, t, lead) => {
+      // t：弾くまでの残り時間
+      const k = shrink ? Math.min(1, Math.max(0, t / lead)) : 0;
+      const radius = r * (1 + k * 1.6);
+      ctx.globalAlpha = shrink ? 1 - k * 0.6 : 1;
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    };
+    const ctx = this.ctx;
+    // 次のコード
+    if (next && next.start - now <= leadMs) {
+      const color = this.chordColor(next.chord);
+      ukuleleShape(next.chord).forEach((f, s) => {
+        if (f > 0) ring(fretX(f), yOf(s), color, next.start - now, leadMs);
+      });
+    }
+    // 次のメロディの音（今鳴っている音の次）
+    const upcoming = this.melody.find((n) => n.start > now && n !== sounding);
+    if (upcoming) {
+      const t = upcoming.start - now;
+      // "ring" は次の音をずっと出す。"shrink" は予告の時間に入ってから出す
+      if (!shrink || t <= leadMs) ring(fretX(upcoming.fret), yOf(upcoming.string), MELODY_COLOR, t, leadMs);
+    }
   }
 
   /** コード名ごとの色（曲の中で出てきた順に色を割り当てる） */
@@ -455,6 +497,9 @@ class UkuleleView {
       });
       ctx.globalAlpha = 1;
     }
+    // 次に押さえる場所の予告（設定で切り替え）
+    if (this.hintMode !== "off") this.drawHints(now, { sounding, next, fretX, yOf, r });
+
     // 今鳴っているメロディの場所（濃い青。白いふち）
     if (sounding) {
       const x = fretX(sounding.fret);

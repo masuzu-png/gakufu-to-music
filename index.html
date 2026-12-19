@@ -63,6 +63,11 @@
         <button id="narrow-btn" type="button" class="sub-btn piano-only" aria-label="鍵盤を細くする">－</button>
         <button id="wide-btn" type="button" class="sub-btn piano-only" aria-label="鍵盤を太くする">＋</button>
         <button id="mini-fit" type="button" class="sub-btn piano-only" aria-label="鍵盤の幅を自動に戻す">↔</button>
+        <select id="uke-hint" class="ukulele-only" aria-label="次に押さえる場所の予告">
+          <option value="off">予告なし</option>
+          <option value="ring">次の場所を輪で予告</option>
+          <option value="shrink">縮む輪でタイミングも</option>
+        </select>
       </div>
       <div id="keyboard-scroll" class="piano-only">
         <canvas id="roll" aria-label="次に弾く音が上から落ちてきます"></canvas>
