@@ -1,7 +1,7 @@
 // ウクレレ（ハイG：4弦から ソ・ド・ミ・ラ = G4 C4 E4 A4）の表示。
 // ウクレレを構えたときの向き（左がヘッド、上が 4弦）で、指板 1 つにまとめて表示する。
 // ・メロディ：弾く弦の上を「フレット番号」の棒が右から流れてきて、指板で押さえる場所がオレンジで光る
-// ・コード：今のコードの押さえ方を、コードごとの色で指板に出す。コード名の帯も右から流れてくる
+// ・コード：押さえ方のフレット番号が、コードごとの色で弦の上段を流れてくる（メロディは下段・オレンジ）。指板にも今のコードを出す
 // コード名は楽譜に書かれたもの（C、Am など）を使い、書かれていなければ音から推定する。
 
 const UKE_STRINGS = [
@@ -398,24 +398,41 @@ class UkuleleView {
     ctx.fillText("開放", fretX(0), bottom + fretNumH / 2);
     for (let f = 1; f <= this.maxFret; f++) ctx.fillText(String(f), fretX(f), bottom + fretNumH / 2);
 
-    // メロディの棒（右から流れてくる。中にフレット番号）
+    // 弦ごとに 2 段：上の段がコード（コードの色）、下の段がメロディ（オレンジ）。中にフレット番号
+    const barH = Math.max(10, Math.min(24, laneH * 0.4));
+    const fontPx = Math.max(9, Math.min(13, barH - 2));
+    const bar = (s, t1, t2, upper, fill, text, textColor) => {
+      const x1 = Math.max(tx(t1), hitX);
+      const x2 = Math.min(tx(t2), W);
+      if (x2 - x1 <= 0) return;
+      const y = upper ? yOf(s) - barH - 1 : yOf(s) + 1;
+      ctx.fillStyle = fill;
+      roundRect(ctx, x1, y, x2 - x1, barH, Math.min(5, barH / 2));
+      ctx.fill();
+      if (x2 - x1 > 12) {
+        ctx.fillStyle = textColor;
+        ctx.font = `bold ${fontPx}px system-ui, sans-serif`;
+        ctx.fillText(text, Math.min(x1 + 8, x2 - 6), y + barH / 2 + 0.5);
+      }
+    };
+    // コード（その間ずっと押さえておく形）
+    for (let i = 0; i < this.chords.length; i++) {
+      const c = this.chords[i];
+      const end = (i + 1 < this.chords.length ? this.chords[i + 1].start : c.start + 4000) - 30;
+      if (end < now || c.start > now + windowMs) continue;
+      const on = c.start <= now;
+      const color = this.chordColor(c.chord);
+      // 鳴っている間は、メロディと同じように明るい色にする
+      const fill = on ? lighten(color, 0.45) : color;
+      ukuleleShape(c.chord).forEach((f, s) => bar(s, c.start, end, true, fill, String(f), on ? "#1a202c" : "#fff"));
+    }
+    // メロディ
     let sounding = null;
-    const barH = Math.min(40, laneH * 0.62);
     for (const n of this.melody) {
       if (n.end < now || n.start > now + windowMs) continue;
       const on = n.start <= now;
       if (on) sounding = n;
-      const x1 = Math.max(tx(n.start), hitX);
-      const x2 = Math.min(tx(n.end), W);
-      if (x2 - x1 <= 0) continue;
-      ctx.fillStyle = on ? "#fbd38d" : "#ed8936";
-      roundRect(ctx, x1, yOf(n.string) - barH / 2, x2 - x1, barH, 6);
-      ctx.fill();
-      if (x2 - x1 > 12) {
-        ctx.fillStyle = "#1a202c";
-        ctx.font = "bold 13px system-ui, sans-serif";
-        ctx.fillText(String(n.fret), Math.min(x1 + 9, x2 - 6), yOf(n.string));
-      }
+      bar(n.string, n.start, n.end, false, on ? "#fbd38d" : "#ed8936", String(n.fret), "#1a202c");
     }
     ctx.fillStyle = "rgba(251, 211, 141, 0.95)";
     ctx.fillRect(hitX - 1, top - chordLaneH, 3, bottom - top + chordLaneH); // 弾くタイミングの線
@@ -453,6 +470,13 @@ class UkuleleView {
       ctx.fillText(String(sounding.fret), x, y);
     }
   }
+}
+
+/** "#rrggbb" の色を白に近づける（amount: 0〜1） */
+function lighten(hex, amount) {
+  const n = parseInt(hex.slice(1), 16);
+  const mix = (v) => Math.round(v + (255 - v) * amount);
+  return `rgb(${mix(n >> 16)}, ${mix((n >> 8) & 255)}, ${mix(n & 255)})`;
 }
 
 // コードの色（メロディのオレンジと見分けやすい色）
