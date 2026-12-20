@@ -227,6 +227,63 @@ let BASE = "";
       await page.close();
     }
 
+    // ---------- 3a. ウクレレのソロ・アレンジ ----------
+    {
+      const page = await openPage(browser, { width: 915, height: 900 }, { storage: { instrument: "guitar" } });
+      await page.click("#settings-more summary");
+      check("ソロ・アレンジ：ギターでは選択が出ない", !(await page.isVisible("#arrangement")));
+      await page.selectOption("#instrument", "ukulele");
+      check("ソロ・アレンジ：ウクレレでは選択が出る", await page.isVisible("#arrangement"));
+      await page.selectOption("#arrangement", "solo");
+      const names = await page.$$eval("#song-select option", (o) => o.map((x) => x.textContent));
+      for (const song of ["ハッピーバースデー", "きよしこの夜", "ジングルベル", "きらきら星"]) {
+        await page.selectOption("#song-select", String(names.findIndex((n) => n.includes(song))));
+        const r = await page.evaluate(() => {
+          const f = gakufuDebug.fret();
+          const open = FRETTED.ukulele.strings.map((x) => x.midi);
+          const problems = [];
+          for (const st of f.strums) {
+            const played = st.frets.map((fr, s) => ({ fr, s })).filter((x) => x.fr >= 0);
+            const pressed = played.filter((x) => x.fr > 0).map((x) => x.fr);
+            const span = pressed.length ? Math.max(...pressed) - Math.min(...pressed) : 0;
+            const first = st.frets.findIndex((x) => x >= 0);
+            const last = st.top >= 0 ? st.top : 3;
+            const gap = st.frets.slice(first, last + 1).some((x) => x < 0);
+            const allBarre = pressed.length === 4 && new Set(pressed).size === 1;
+            let above = false;
+            if (st.top >= 0) {
+              const top = open[st.top] + st.frets[st.top];
+              above = played.some((x) => open[x.s] + x.fr > top);
+            }
+            if (span > 3 || gap || allBarre || above || played.length < 2) problems.push(`${st.name}[${st.frets.join(",")}]`);
+          }
+          return {
+            solo: f.solo,
+            strums: f.strums.length,
+            problems,
+            topStrings: f.melody.filter((n) => n.string >= 2).length / f.melody.length,
+            maxFret: Math.max(...f.melody.map((n) => n.fret)),
+            slides: f.melody.filter((n) => n.slide).length,
+          };
+        });
+        check(`ソロ・アレンジ「${song}」：節目の和音がある`, r.solo && r.strums >= 4, `${r.strums} か所`);
+        check(`ソロ・アレンジ「${song}」：和音は指を広げすぎず・間の弦を休ませず・全部のセーハなし・メロディが一番上`, r.problems.length === 0, r.problems.join(" "));
+        check(`ソロ・アレンジ「${song}」：メロディはおもに 1弦・2弦、5 フレットより上も使う`, r.topStrings >= 0.8 && r.maxFret >= 5, `1・2弦 ${Math.round(r.topStrings * 100)}%、最高 ${r.maxFret} フレット、スライド ${r.slides} か所`);
+      }
+      await page.click("#play-btn");
+      await wait(page, 3000);
+      check("ソロ・アレンジ：再生できる", (await state(page)).audioStarted);
+      await page.selectOption("#arrangement", "chords");
+      check("ソロ・アレンジ：再生中にメロディ＋コードへ戻せる", !(await page.evaluate(() => gakufuDebug.fret().solo)) && (await state(page)).playing);
+      await page.selectOption("#arrangement", "solo");
+      await page.click("#stop-btn");
+      await page.reload();
+      await page.waitForSelector("#score svg", { state: "attached" });
+      check("ソロ・アレンジ：次回も覚えている", (await page.inputValue("#arrangement")) === "solo");
+      check("ページのエラーなし（ソロ・アレンジ）", page.errors.length === 0, page.errors.join(" | "));
+      await page.close();
+    }
+
     // ---------- 3b. 楽譜を隠す ----------
     {
       const page = await openPage(browser, { width: 412, height: 900 }, { storage: {} });

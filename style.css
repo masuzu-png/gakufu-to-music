@@ -74,6 +74,7 @@ button {
 
 /* 楽器ごとに表示を切り替える */
 body.fretted .piano-only, body.piano .fretted-only { display: none !important; }
+body:not([data-instrument="ukulele"]) .ukulele-only { display: none !important; }
 #fretboard { display: block; margin: 0 8px; border-radius: 8px; }
 .instrument { display: flex; flex-direction: column; font-size: 0.9rem; width: 100%; }
 .instrument select { margin-top: 4px; }

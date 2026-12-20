@@ -33,6 +33,7 @@ const els = {
   instrument: document.getElementById("instrument"),
   seek: document.getElementById("seek"),
   hintMode: document.getElementById("hint-mode"),
+  arrangement: document.getElementById("arrangement"),
   seekTime: document.getElementById("seek-time"),
   fretboard: document.getElementById("fretboard"),
   keyboardCard: document.querySelector(".keyboard-card"),
@@ -58,10 +59,11 @@ let tempoDebounce = 0;
 
 // ---------- 設定（次に開いたときも使う） ----------
 // 保存する名前は、前の版で保存したものもそのまま読めるように変えない
-const STORAGE_KEYS = { instrument: "instrument", hintMode: "ukeHint", repeat: "repeat", scoreHidden: "scoreHidden" };
+const STORAGE_KEYS = { instrument: "instrument", hintMode: "ukeHint", repeat: "repeat", scoreHidden: "scoreHidden", arrangement: "ukeArrangement" };
 const settings = {
   instrument: pick(localStorage.getItem(STORAGE_KEYS.instrument), ["piano", "ukulele", "guitar"], "piano"),
   hintMode: pick(localStorage.getItem(STORAGE_KEYS.hintMode), ["off", "ring", "shrink"], "off"),
+  arrangement: pick(localStorage.getItem(STORAGE_KEYS.arrangement), ["chords", "solo"], "chords"), // ウクレレの弾き方
   repeat: localStorage.getItem(STORAGE_KEYS.repeat) === "1",
   scoreHidden: localStorage.getItem(STORAGE_KEYS.scoreHidden) === "1", // 楽譜を隠して、ノーツと鍵盤（指板）を大きく出す
 };
@@ -77,6 +79,7 @@ function saveSetting(name, value) {
 const roll = new FallingNotes(els.roll, () => keyEls);
 const fretView = new FrettedView(els.fretboard);
 fretView.hintMode = settings.hintMode;
+fretView.arrangement = settings.arrangement;
 // ウクレレとギターは同じ表示（指板と、弦の上を流れるフレット番号）を使う
 const isFretted = () => settings.instrument !== "piano";
 
@@ -153,7 +156,7 @@ function tuneData(qpm) {
 // 楽譜・速さ・楽器が前と同じなら、作り直さない
 let viewKey = "";
 function setTunes(qpm) {
-  const key = `${tuneId}|${qpm}|${settings.instrument}`;
+  const key = `${tuneId}|${qpm}|${settings.instrument}|${settings.arrangement}`;
   if (key === viewKey) return;
   viewKey = key;
   const tune = tuneData(qpm);
@@ -176,6 +179,7 @@ function applyInstrument() {
   if (isFretted()) fretView.setInstrument(settings.instrument);
   document.body.classList.toggle("fretted", isFretted());
   document.body.classList.toggle("piano", !isFretted());
+  document.body.dataset.instrument = settings.instrument;
   els.instrument.value = settings.instrument;
   fitHeights();
   fitKeyboard();
@@ -264,7 +268,7 @@ function fitHeights() {
   }
   els.keyboard.style.setProperty("--key-h", `${keyH}px`);
   roll.resize(els.keyboard.offsetWidth, rollHeight);
-  fretView.resize(Math.max(0, els.keyboardCard.clientWidth - 16), rollHeight + keyH);
+  fretView.resize(Math.max(0, els.keyboardCard.clientWidth - 16), Math.min(rollHeight + keyH, fretView.maxUsefulHeight()));
   // 練習の場所（操作ボタン＋鍵盤・指板）が画面の 6 割以下なら、画面の下に固定する。
   // それより高いとき（楽譜を隠したとき・スマホの横画面）は固定せず、ふつうにスクロールする
   els.keyboardCard.classList.toggle("pinned", els.keyboardCard.offsetHeight <= h * 0.6);
@@ -621,6 +625,18 @@ els.keyWidth.addEventListener("input", () => setKeyWidth(Number(els.keyWidth.val
 els.fit.addEventListener("click", fitKeyboard);
 // ウクレレ・ギター：次に押さえる場所の予告の出し方（選んだものは次回も使う）
 els.hintMode.value = settings.hintMode;
+// ウクレレの弾き方（メロディ＋コード／ソロ・アレンジ）
+els.arrangement.value = settings.arrangement;
+els.arrangement.addEventListener("change", () => {
+  saveSetting("arrangement", els.arrangement.value);
+  fretView.arrangement = settings.arrangement;
+  if (playing) {
+    // 再生中なら、今の位置のまま表示だけ切り替える
+    setTunes(playQpm);
+  } else {
+    prepareRoll();
+  }
+});
 els.hintMode.addEventListener("change", () => {
   saveSetting("hintMode", els.hintMode.value);
   fretView.hintMode = settings.hintMode;
@@ -708,9 +724,11 @@ window.gakufuDebug = {
     tempoPercent,
   }),
   fret: () => ({
+    solo: fretView.isSolo(),
+    strums: fretView.strums.map((st) => ({ start: Math.round(st.start), end: Math.round(st.end), name: chordDisplayName(st.chord), frets: st.frets, top: st.top })),
     strings: fretView.inst.strings.length,
     estimated: fretView.estimated,
-    melody: fretView.melody.map((n) => ({ pitch: n.pitch, string: n.string, fret: n.fret, start: Math.round(n.start) })),
+    melody: fretView.melody.map((n) => ({ pitch: n.pitch, string: n.string, fret: n.fret, start: Math.round(n.start), slide: !!n.slide })),
     chords: fretView.chords.map((c) => ({ name: chordDisplayName(c.chord), start: Math.round(c.start), shape: fretView.shape(c.chord) })),
   }),
 };

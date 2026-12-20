@@ -294,6 +294,201 @@ function frettedMelody(trackNotes, inst) {
     });
 }
 
+// ---------- ソロ・アレンジ（メロディ＋節目の和音） ----------
+// ウクレレ 1 本でメロディと伴奏を弾くための並べ方を、自動で作る。
+// ・メロディ：曲全体を見て、手の移動が少なく、1弦・2弦を使い、同じ弦の上を横にスライドする流れを選ぶ（高い音は 5〜12 フレットへ）
+// ・小節の頭とコードが変わるところ：メロディの音をいちばん上にした和音を、メロディの近くで押さえてジャラーンと弾く
+// ・それ以外：メロディだけを単音で弾く
+// ・セーハ（3 本以上を 1 本の指で押さえる形）はなるべく選ばない
+
+const SOLO_MAX_FRET = 12;
+const SOLO_SPAN = 3; // 和音で指を広げてよい幅（フレット数）
+// メロディを弾く弦の好み（小さいほど良い）。ウクレレの並び：0 = 4弦（ソ）、1 = 3弦（ド）、2 = 2弦（ミ）、3 = 1弦（ラ）
+const SOLO_STRING_COST = [2.5, 2, 0.3, 0];
+
+/** メロディ全体を、ウクレレの 1弦・2弦で弾きやすい高さにそろえる（曲の形が崩れないよう、全体を同じだけオクターブ移動する） */
+function soloMelodyPitches(notes, inst) {
+  const top = inst.strings[inst.strings.length - 1].midi + SOLO_MAX_FRET; // 1弦 12 フレット
+  const second = inst.strings[inst.strings.length - 2].midi; // 2弦の開放
+  let bestShift = 0;
+  let bestScore = -Infinity;
+  for (const shift of [-24, -12, 0, 12, 24]) {
+    const inRange = notes.filter((n) => n.pitch + shift >= second && n.pitch + shift <= top).length;
+    const score = inRange - Math.abs(shift) * 0.001; // 同じなら動かさない方
+    if (score > bestScore) {
+      bestScore = score;
+      bestShift = shift;
+    }
+  }
+  return notes.map((n) => {
+    let p = n.pitch + bestShift;
+    while (p < inst.lowest) p += 12;
+    while (p > top) p -= 12;
+    return { ...n, pitch: p };
+  });
+}
+
+/** メロディの弦とフレットを、曲全体で一番弾きやすい流れになるように選ぶ（道案内と同じ考え方で、点数の合計が一番小さい道を探す） */
+function soloPositions(notes, inst, strumTimes) {
+  const cands = notes.map((n) => {
+    const list = [];
+    inst.strings.forEach((st, s) => {
+      const fret = n.pitch - st.midi;
+      if (fret < 0 || fret > SOLO_MAX_FRET) return;
+      let cost = SOLO_STRING_COST[s] ?? 0;
+      if (fret >= 10) cost += 0.3;
+      // 和音を弾くところでは、メロディを上の弦（1弦・2弦）に置いて、下の弦で和音を鳴らせるようにする
+      if (strumTimes.has(n.start) && s <= 1) cost += 1.5;
+      list.push({ string: s, fret, cost });
+    });
+    return list;
+  });
+  const move = (a, b, dt) => {
+    if (a.fret === 0 || b.fret === 0) return a.string === b.string ? 0.1 : 0.3; // 開放弦は手の位置に関係なく弾ける
+    const d = Math.abs(a.fret - b.fret);
+    let c = a.string === b.string ? 0.25 * d : 0.4 + (d <= SOLO_SPAN ? 0.15 * d : 0.45 + 0.6 * (d - SOLO_SPAN));
+    if (dt < 250) c *= 1.8; // 速いところでの大きな移動は難しい
+    return c;
+  };
+  const best = [];
+  const from = [];
+  cands.forEach((list, i) => {
+    best.push(list.map((c) => (i === 0 ? c.cost : Infinity)));
+    from.push(list.map(() => -1));
+    if (i === 0) return;
+    const dt = notes[i].start - notes[i - 1].start;
+    list.forEach((c, j) => {
+      cands[i - 1].forEach((p, k) => {
+        const v = best[i - 1][k] + move(p, c, dt) + c.cost;
+        if (v < best[i][j]) {
+          best[i][j] = v;
+          from[i][j] = k;
+        }
+      });
+    });
+  });
+  if (!notes.length) return [];
+  // 最後の音から、選んだ道を逆にたどる
+  let j = best[best.length - 1].indexOf(Math.min(...best[best.length - 1]));
+  const out = new Array(notes.length);
+  for (let i = notes.length - 1; i >= 0; i--) {
+    const c = cands[i][j] || { string: 0, fret: 0 };
+    out[i] = { ...notes[i], string: c.string, fret: c.fret };
+    j = from[i][j];
+  }
+  return out;
+}
+
+/**
+ * 節目の和音の押さえ方を探す。
+ * melody があれば、その音をいちばん上にして、メロディより下の弦（4弦側）だけで和音を作る。
+ * なければ、手の位置 hand の近くで 4 本すべてを使う。戻り値：弦ごとのフレット（-1 は弾かない）
+ */
+function soloVoicing(chord, melody, hand, inst) {
+  const intervals = CHORD_INTERVALS[chord.quality] || CHORD_INTERVALS[""];
+  const tones = intervals.map((i) => (chord.root + i) % 12);
+  const n = inst.strings.length;
+  const topString = melody ? melody.string : n; // この弦より下（4弦側）で和音を作る
+  const center = melody ? melody.fret : hand;
+  const lo = Math.max(1, center - SOLO_SPAN);
+  const hi = Math.min(SOLO_MAX_FRET, center + SOLO_SPAN);
+  const options = (s) => {
+    const list = [-1, 0];
+    for (let f = lo; f <= hi; f++) list.push(f);
+    return list.filter((f) => {
+      if (f < 0) return true;
+      const p = inst.strings[s].midi + f;
+      return tones.includes(p % 12) && (!melody || p <= melody.pitch);
+    });
+  };
+  const strings = [];
+  for (let s = 0; s < topString; s++) strings.push(s);
+  let best = null;
+  let bestScore = Infinity;
+  const frets = new Array(n).fill(-1);
+  if (melody) frets[melody.string] = melody.fret;
+  const visit = (k) => {
+    if (k < strings.length) {
+      for (const f of options(strings[k])) {
+        frets[strings[k]] = f;
+        visit(k + 1);
+      }
+      frets[strings[k]] = -1;
+      return;
+    }
+    const played = frets.map((f, s) => ({ f, s })).filter((x) => x.f >= 0);
+    const others = played.filter((x) => !melody || x.s !== melody.string);
+    if (others.length === 0) return;
+    const pressed = played.filter((x) => x.f > 0).map((x) => x.f);
+    const minF = pressed.length ? Math.min(...pressed) : 0;
+    const span = pressed.length ? Math.max(...pressed) - minF : 0;
+    if (span > SOLO_SPAN) return;
+    const atMin = pressed.filter((f) => f === minF).length;
+    const barre = atMin >= 3; // 3 本以上を同じフレットで押さえる＝セーハ（人差し指 1 本で押さえる）
+    const fingers = barre ? pressed.length - atMin + 1 : pressed.length;
+    // 弾かない弦は 4弦側の端だけにする（間の弦だけ鳴らさないのは難しいので、その形は使わない）
+    const firstPlayed = frets.findIndex((f) => f >= 0);
+    if (frets.slice(firstPlayed, topString).some((f) => f < 0)) return;
+    if (fingers > 4) return;
+    const pcs = played.map((x) => (inst.strings[x.s].midi + x.f) % 12);
+    let score = 0;
+    if (!pcs.includes(tones[0])) score += 3; // ルート（根音）がない
+    if (!pcs.includes(tones[1])) score += 2; // 3 度の音がない
+    for (const t of tones.slice(2)) if (!pcs.includes(t)) score += 0.5;
+    score += (strings.length - others.length) * 0.8; // 弾かない弦は少ない方がジャラーンと響く
+    if (barre) score += atMin >= 4 ? 3 : 1; // 4 本すべてのセーハは特に避ける
+    // 指の数が少なく、広げる幅が狭く、開放弦を使う形ほど弾きやすい
+    score += span * 0.5 + fingers * 0.5 - played.filter((x) => x.f === 0).length * 0.2;
+    if (!melody) score += Math.abs((pressed.length ? minF : 0) - hand) * 0.3; // 手の位置から近い方
+    if (score < bestScore) {
+      bestScore = score;
+      best = frets.slice();
+    }
+  };
+  visit(0);
+  return best;
+}
+
+/**
+ * ソロ・アレンジを作る。
+ * 戻り値：{ melody: [{ pitch, start, end, string, fret }], strums: [{ start, end, chord, frets, top }] }
+ *   strums の frets は弦ごとのフレット（-1 は弾かない）、top はメロディの弦（ない時は -1）
+ */
+function buildSoloArrangement({ melodyNotes, chords, measureStarts, beatMs, inst }) {
+  const chordAtTime = (t) => {
+    let cur = null;
+    for (const c of chords) if (c.start <= t + 1) cur = c;
+    return cur;
+  };
+  // 節目：小節の頭とコードが変わるところ（コードが決まっていない所＝曲の前の弱起などは除く）
+  const times = [...new Set([...measureStarts, ...chords.map((c) => c.start)].map((t) => Math.round(t)))].sort((a, b) => a - b);
+  const strumTimes = new Set();
+  const melodyStarts = melodyNotes.map((n) => Math.round(n.start));
+  const snap = (t) => melodyStarts.find((m) => Math.abs(m - t) <= 30) ?? t; // メロディと同時なら時刻をそろえる
+  for (const t of times) if (chordAtTime(t)) strumTimes.add(snap(t));
+
+  const pitched = soloMelodyPitches(melodyNotes, inst).map((n) => ({ ...n, start: Math.round(n.start) }));
+  const melody = soloPositions(pitched, inst, strumTimes);
+
+  const strums = [];
+  let hand = 0;
+  let mi = 0;
+  for (const t of [...strumTimes].sort((a, b) => a - b)) {
+    while (mi < melody.length && melody[mi].start < t) {
+      if (melody[mi].fret > 0) hand = melody[mi].fret;
+      mi++;
+    }
+    const m = melody[mi] && melody[mi].start === t ? melody[mi] : null;
+    const chord = chordAtTime(t).chord;
+    const frets = soloVoicing(chord, m, hand, inst);
+    if (!frets) continue;
+    const next = melody.find((x) => x.start > t);
+    const end = Math.min(t + Math.max(beatMs, m ? m.end - t : 0), next ? next.start : Infinity, t + beatMs * 2);
+    strums.push({ start: t, end, chord, frets, top: m ? m.string : -1 });
+  }
+  return { melody, strums };
+}
+
 // ---------- 描画 ----------
 
 class FrettedView {
@@ -310,6 +505,19 @@ class FrettedView {
     // 次に押さえる場所の予告："off"（出さない）、"ring"（輪で予告）、"shrink"（輪が縮んでタイミングも知らせる）
     this.hintMode = "off";
     this.inst = FRETTED.ukulele;
+    // 弾き方："chords"（メロディ＋コード）か "solo"（ソロ・アレンジ：メロディ＋節目の和音。ウクレレだけ）
+    this.arrangement = "chords";
+    this.strums = []; // ソロ・アレンジの節目の和音
+  }
+
+  /** これより高くしても、弦の間が広がらず下が空くだけ、という高さ（ヘッダー・コードの帯・フレット番号＋弦 1 本 120px） */
+  maxUsefulHeight() {
+    return 60 + 26 + 16 + this.inst.strings.length * 120 + 8;
+  }
+
+  /** 今ソロ・アレンジで表示しているか */
+  isSolo() {
+    return this.arrangement === "solo" && this.inst.id === "ukulele";
   }
 
   /** "ukulele" か "guitar" */
@@ -352,10 +560,49 @@ class FrettedView {
       const name = chordDisplayName(c.chord);
       if (!this.chordColors.has(name)) this.chordColors.set(name, CHORD_COLORS[this.chordColors.size % CHORD_COLORS.length]);
     }
-    this.chordBars = chordBarsWithoutMelody(this.chords, this.melody, this.inst);
-    const frets = this.melody.map((n) => n.fret).concat(this.chords.flatMap((c) => this.shape(c.chord)));
-    this.maxFret = Math.min(12, Math.max(5, ...frets));
     this.beatMs = 60000 / qpm; // 1 拍の長さ（次のコードを予告し始める時間に使う）
+    this.strums = [];
+    if (this.isSolo()) {
+      const measureStarts = timing.filter((ev) => ev.type === "event" && ev.measureStart).map((ev) => ev.milliseconds);
+      const raw = toNotes(voiceTracks[0] || []);
+      // 同じ時刻の音は、一番高い音をメロディにする
+      const byStart = new Map();
+      for (const n of raw) if (!byStart.has(n.start) || n.pitch > byStart.get(n.start).pitch) byStart.set(n.start, n);
+      const melodyNotes = [...byStart.values()].sort((a, b) => a.start - b.start);
+      const arr = buildSoloArrangement({ melodyNotes, chords: this.chords, measureStarts, beatMs: this.beatMs, inst: this.inst });
+      this.melody = arr.melody.map((n) => ({ ...n, end: n.start + Math.max(n.end - n.start - 40, (n.end - n.start) * 0.6) }));
+      // 同じ弦で続けて弾く音は「スライド」（指を離さずに横へ動かす）として線でつなぐ
+      this.melody.forEach((n, i) => {
+        const prev = this.melody[i - 1];
+        n.slide = !!prev && prev.string === n.string && prev.fret > 0 && n.fret > 0 && prev.fret !== n.fret && n.start - prev.end < 160;
+      });
+      this.strums = arr.strums;
+      // 和音の音（メロディの弦と開放弦を除く）を、弦の上を流れる棒にする
+      this.chordBars = this.strums.flatMap((st) =>
+        st.frets
+          .map((fret, string) => ({ string, fret, start: st.start, end: st.end - 30, chord: st.chord }))
+          .filter((b) => b.fret > 0 && b.string !== st.top && b.end - b.start >= 60)
+      );
+    } else {
+      this.chordBars = chordBarsWithoutMelody(this.chords, this.melody, this.inst);
+    }
+    const shapeFrets = this.isSolo() ? this.strums.flatMap((st) => st.frets) : this.chords.flatMap((c) => this.shape(c.chord));
+    const frets = this.melody.map((n) => n.fret).concat(shapeFrets);
+    this.maxFret = Math.min(12, Math.max(5, ...frets));
+  }
+
+  /** ソロ・アレンジ：時刻 now に鳴っている和音と、次の和音 */
+  strumAt(now) {
+    let cur = null;
+    let next = null;
+    for (const st of this.strums) {
+      if (st.start <= now && now < st.end) cur = st;
+      if (st.start > now) {
+        next = st;
+        break;
+      }
+    }
+    return { cur, next };
   }
 
   resize(width, height) {
@@ -407,7 +654,7 @@ class FrettedView {
     // 次のコード
     if (next && next.start - now <= leadMs) {
       const color = this.chordColor(next.chord);
-      this.shape(next.chord).forEach((f, s) => {
+      next.shape.forEach((f, s) => {
         if (f > 0) ring(fretX(f), yOf(s), color, next.start - now, leadMs);
       });
     }
@@ -443,7 +690,7 @@ class FrettedView {
     const yOf = (s) => top + laneH * (nStr - 1 - s) + laneH / 2; // TAB 譜と同じ並び：上が 1弦、下が一番太い弦
     const bottom = top + laneH * nStr;
 
-    const labelW = 46;
+    const labelW = W < 500 ? 36 : 46; // 弦の名前の幅（スマホの縦画面では狭くして、指板と流れる場所を広くする）
     const openW = Math.max(18, Math.min(34, W * 0.05));
     const fretW = Math.max(16, Math.min(56, (W * (W >= 700 ? 0.5 : 0.58) - labelW - openW) / this.maxFret));
     const nutX = labelW + openW;
@@ -454,6 +701,8 @@ class FrettedView {
     const tx = (t) => hitX + (t - now) * pxPerMs;
 
     const { cur, next } = this.chordAt(now);
+    const solo = this.isSolo();
+    const strum = solo ? this.strumAt(now) : { cur: null, next: null };
 
     // 上：今のコードと次のコード
     ctx.textAlign = "left";
@@ -468,20 +717,22 @@ class FrettedView {
       ctx.fillText(chordDisplayName(cur.chord), 8, 36);
       leftW = Math.max(leftW, ctx.measureText(chordDisplayName(cur.chord)).width);
     }
-    if (next) {
+    // ソロ・アレンジでは、次の「節目の和音」の押さえ方（メロディの音を含む）を出す
+    const nextGrip = solo ? strum.next && { chord: strum.next.chord, shape: strum.next.frets } : next && { chord: next.chord, shape: this.shape(next.chord) };
+    if (nextGrip) {
       // 今のコード名のすぐ右に、次のコードの名前と押さえ方の小さな図（下の指板と同じ向き）を並べる
       let x = 8 + leftW + 18;
       ctx.fillStyle = "#4a5568";
       ctx.font = "12px system-ui, sans-serif";
       ctx.fillText("次", x, 34);
       x += ctx.measureText("次").width + 4;
-      const nm = chordDisplayName(next.chord);
+      const nm = chordDisplayName(nextGrip.chord);
       ctx.font = "bold 16px system-ui, sans-serif";
-      ctx.fillStyle = this.chordColor(next.chord);
+      ctx.fillStyle = this.chordColor(nextGrip.chord);
       ctx.fillText(nm, x, 34);
       x += ctx.measureText(nm).width + 8;
       const dw = Math.min(120, Math.max(80, W * 0.22));
-      drawMiniChord(ctx, this.shape(next.chord), this.chordColor(next.chord), x, 6, dw, headerH - 12);
+      drawMiniChord(ctx, nextGrip.shape, this.chordColor(nextGrip.chord), x, 6, dw, headerH - 12);
     }
     ctx.textAlign = "center";
 
@@ -577,15 +828,46 @@ class FrettedView {
       if (on) sounding = n;
       bar(n.string, n.start, n.end, on ? MELODY_ON : MELODY_COLOR, String(n.fret), "#fff");
     }
+    if (solo) {
+      // スライド：同じ弦で続く 2 つの音を線でつなぐ（指を離さずに横へ動かす）
+      ctx.strokeStyle = MELODY_ON;
+      ctx.lineWidth = 3;
+      for (let i = 1; i < this.melody.length; i++) {
+        const n = this.melody[i];
+        if (!n.slide || n.start < now - 200 || this.melody[i - 1].end > now + windowMs) continue;
+        const x1 = Math.max(tx(this.melody[i - 1].end), hitX);
+        const x2 = Math.min(tx(n.start), W);
+        if (x2 <= x1) continue;
+        const y = yOf(n.string);
+        ctx.beginPath();
+        ctx.moveTo(x1, y);
+        ctx.lineTo(x2, y);
+        ctx.stroke();
+      }
+      // 節目の和音（ジャラーン）：鳴らす弦の範囲に、コードの色の縦の線を引く
+      for (const st of this.strums) {
+        const x = tx(st.start);
+        if (x < hitX - 2 || x > W) continue;
+        const played = st.frets.map((f, i) => (f >= 0 ? i : -1)).filter((i) => i >= 0);
+        if (played.length < 2) continue;
+        const yTop = yOf(Math.max(...played)) - barH / 2;
+        const yBottom = yOf(Math.min(...played)) + barH / 2;
+        ctx.fillStyle = this.chordColor(st.chord);
+        roundRect(ctx, x - 3, yTop, 6, yBottom - yTop, 3);
+        ctx.fill();
+      }
+    }
     ctx.fillStyle = "rgba(251, 211, 141, 0.95)";
     ctx.fillRect(hitX - 1, top - chordLaneH, 3, bottom - top + chordLaneH); // 弾くタイミングの線
 
     // 今のコードの押さえ方（コードの色）
     const r = Math.max(5, Math.min(16, laneH * 0.3, fretW * 0.36));
-    if (cur) {
-      const color = this.chordColor(cur.chord);
+    // ソロ・アレンジでは、節目の和音を鳴らしている間だけ、その押さえ方を出す（メロディの弦は下の青い丸で出す）
+    const grip = solo ? strum.cur && { chord: strum.cur.chord, shape: strum.cur.frets.map((f, s) => (s === strum.cur.top ? 0 : f)) } : cur && { chord: cur.chord, shape: this.shape(cur.chord) };
+    if (grip) {
+      const color = this.chordColor(grip.chord);
       ctx.globalAlpha = 0.5; // コードの印は透けた薄い色にして、メロディの印を目立たせる
-      this.shape(cur.chord).forEach((f, s) => {
+      grip.shape.forEach((f, s) => {
         if (f < 0) {
           // 弾かない弦（ギター）は、開放の位置に × を出す
           ctx.globalAlpha = 1;
@@ -604,7 +886,10 @@ class FrettedView {
       ctx.globalAlpha = 1;
     }
     // 次に押さえる場所の予告（設定で切り替え）
-    if (this.hintMode !== "off") this.drawHints(now, { sounding, next, fretX, yOf, r });
+    if (this.hintMode !== "off") {
+      const nextHint = solo ? strum.next && { start: strum.next.start, chord: strum.next.chord, shape: strum.next.frets.map((f, s) => (s === strum.next.top ? 0 : f)) } : next && { start: next.start, chord: next.chord, shape: this.shape(next.chord) };
+      this.drawHints(now, { sounding, next: nextHint, fretX, yOf, r });
+    }
 
     // 今鳴っているメロディの場所（濃い青。白いふち）
     if (sounding) {

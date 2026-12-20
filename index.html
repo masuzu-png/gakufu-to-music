@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>楽譜 to ミュージック</title>
-  <link rel="stylesheet" href="style.css?v=20261219b">
+  <link rel="stylesheet" href="style.css?v=20261220">
 </head>
 <body>
   <header>
@@ -38,6 +38,13 @@
       <details id="settings-more">
         <summary>⚙ 表示の設定</summary>
         <div class="settings-body">
+          <label class="setting ukulele-only">
+            ウクレレの弾き方
+            <select id="arrangement">
+              <option value="chords">メロディ＋コード</option>
+              <option value="solo">ソロ・アレンジ（メロディ＋節目の和音）</option>
+            </select>
+          </label>
           <label class="setting fretted-only">
             次に押さえる場所の予告
             <select id="hint-mode">
@@ -97,10 +104,10 @@
   </main>
 
   <script src="vendor/abcjs-basic-min.js"></script>
-  <script src="musicxml.js?v=20261219b"></script>
-  <script src="songs.js?v=20261219b"></script>
-  <script src="falling-notes.js?v=20261219b"></script>
-  <script src="fretted.js?v=20261219b"></script>
-  <script src="app.js?v=20261219b"></script>
+  <script src="musicxml.js?v=20261220"></script>
+  <script src="songs.js?v=20261220"></script>
+  <script src="falling-notes.js?v=20261220"></script>
+  <script src="fretted.js?v=20261220"></script>
+  <script src="app.js?v=20261220"></script>
 </body>
 </html>
