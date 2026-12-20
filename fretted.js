@@ -88,7 +88,7 @@ const UKE_SHAPES = {
 
 // 弦楽器ごとの設定。shift はメロディの高さの調整（ギターは楽譜より 1 オクターブ低く弾く楽器なので -12）
 const FRETTED = {
-  ukulele: { id: "ukulele", strings: UKE_STRINGS, shapes: UKE_SHAPES, findShape: findUkuleleShape, lowest: 60, highest: 81, shift: 0 },
+  ukulele: { id: "ukulele", strings: UKE_STRINGS, shapes: UKE_SHAPES, findShape: findUkuleleShape, lowest: 60, highest: 81, shift: 0, melodyStringCost: [5, 0, 0, 0] }, // メロディは 4弦（ソ）をなるべく使わない
   guitar: { id: "guitar", strings: GUITAR_STRINGS, shapes: GUITAR_SHAPES, findShape: findGuitarShape, lowest: 40, highest: 76, shift: -12 },
 };
 
@@ -284,11 +284,12 @@ function frettedMelody(trackNotes, inst) {
       let p = n.pitch + inst.shift;
       while (p < inst.lowest) p += 12; // 低すぎる音はオクターブ上げる
       while (p > inst.highest) p -= 12; // 高すぎる音はオクターブ下げる
-      // 一番低いフレットで弾ける弦を選ぶ
+      // 一番低いフレットで弾ける弦を選ぶ。ただし避けたい弦（ウクレレの 4弦）は、その分フレットが高いものとして比べる
       let best = null;
       inst.strings.forEach((s, i) => {
         const fret = p - s.midi;
-        if (fret >= 0 && fret <= 12 && (!best || fret < best.fret)) best = { string: i, fret };
+        const cost = fret + ((inst.melodyStringCost && inst.melodyStringCost[i]) || 0);
+        if (fret >= 0 && fret <= 12 && (!best || cost < best.cost)) best = { string: i, fret, cost };
       });
       return { ...n, pitch: p, string: best.string, fret: best.fret };
     });

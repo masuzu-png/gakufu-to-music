@@ -202,6 +202,12 @@ let BASE = "";
       check("ウクレレ：楽譜のコード名を使う（推定ではない）", !f.estimated && f.chords[0].name === "C");
       check("ウクレレ：C の押さえ方が 0003", JSON.stringify(f.chords[0].shape) === "[0,0,0,3]");
       check("ウクレレ：メロディは 0〜12 フレット", f.melody.length > 0 && f.melody.every((n) => n.fret >= 0 && n.fret <= 12));
+      const fourth = await page.evaluate(() => SONGS.map((song) => {
+        const div = document.createElement("div");
+        const notes = ABCJS.renderAbc(div, song.abc)[0].setUpAudio({ chordsOff: true }).tracks[0].filter((e) => e.cmd === "note");
+        return frettedMelody(notes, FRETTED.ukulele).filter((n) => n.string === 0).length;
+      }).reduce((a, b) => a + b, 0));
+      check("ウクレレ：メロディは 4弦（ソ）を使わない（全サンプル曲）", fourth === 0, `${fourth} 音`);
 
       await page.selectOption("#instrument", "guitar");
       f = await page.evaluate(() => gakufuDebug.fret());
