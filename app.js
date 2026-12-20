@@ -27,6 +27,9 @@ const els = {
   fileInput: document.getElementById("file-input"),
   roll: document.getElementById("roll"),
   keyWidth: document.getElementById("key-width"),
+  avDelay: document.getElementById("av-delay"),
+  avDelayValue: document.getElementById("av-delay-value"),
+  avDelayNote: document.getElementById("av-delay-note"),
   keyWidthValue: document.getElementById("key-width-value"),
   fit: document.getElementById("fit-btn"),
   repeat: document.getElementById("repeat-btn"),
@@ -59,14 +62,29 @@ let tempoDebounce = 0;
 
 // ---------- 設定（次に開いたときも使う） ----------
 // 保存する名前は、前の版で保存したものもそのまま読めるように変えない
-const STORAGE_KEYS = { instrument: "instrument", hintMode: "ukeHint", repeat: "repeat", scoreHidden: "scoreHidden", arrangement: "ukeArrangement" };
+const STORAGE_KEYS = { instrument: "instrument", hintMode: "ukeHint", repeat: "repeat", scoreHidden: "scoreHidden", arrangement: "ukeArrangement", avDelay: "avDelay" };
 const settings = {
   instrument: pick(localStorage.getItem(STORAGE_KEYS.instrument), ["piano", "ukulele", "guitar"], "piano"),
   hintMode: pick(localStorage.getItem(STORAGE_KEYS.hintMode), ["off", "ring", "shrink"], "off"),
   arrangement: pick(localStorage.getItem(STORAGE_KEYS.arrangement), ["chords", "solo"], "chords"), // ウクレレの弾き方
   repeat: localStorage.getItem(STORAGE_KEYS.repeat) === "1",
   scoreHidden: localStorage.getItem(STORAGE_KEYS.scoreHidden) === "1", // 楽譜を隠して、ノーツと鍵盤（指板）を大きく出す
+  avDelay: Math.max(-100, Math.min(400, Number(localStorage.getItem(STORAGE_KEYS.avDelay)) || 0)), // 音と映像のずれの手動調整（ミリ秒）
 };
+
+/**
+ * 音が実際にスピーカーから出るまでの遅れ（ミリ秒）。端末が教えてくれる値（自動）＋手動の調整。
+ * 映像をこの分だけ遅らせて、ブロックが線に届く瞬間と音をそろえる。
+ */
+function deviceAudioLatencyMs() {
+  const ctx = window.ABCJS && ABCJS.synth && ABCJS.synth.activeAudioContext && ABCJS.synth.activeAudioContext();
+  if (!ctx) return 0;
+  const sec = (Number(ctx.outputLatency) || 0) + (Number(ctx.baseLatency) || 0);
+  return Math.max(0, Math.min(1000, sec * 1000));
+}
+function visualDelayMs() {
+  return deviceAudioLatencyMs() + settings.avDelay;
+}
 let tempoPercent = 100; // 速さ（楽譜の速さに対する %）。曲ごとに変えることが多いので保存しない
 function pick(value, allowed, fallback) {
   return allowed.includes(value) ? value : fallback;
@@ -300,7 +318,7 @@ function clearLights() {
 
 // 毎フレーム：ノーツを落とし、鍵盤を光らせる
 function animate() {
-  const now = performance.now() - startAt;
+  const now = performance.now() - startAt - visualDelayMs(); // 音が出るまでの遅れの分だけ映像を遅らせる
   drawFrame(now);
   if (!seeking) updateSeekBar(now, playQpm);
   frameId = requestAnimationFrame(animate);
@@ -413,6 +431,7 @@ async function startPlayback(posMs, qpm, leadMs) {
     synth.start();
     timer.start(posMs / 1000, "seconds");
     audioStarted = true;
+    showAvDelay(); // 端末の遅れが分かったので表示を更新
   }, leadMs);
 }
 
@@ -623,6 +642,20 @@ function showPracticeArea() {
 els.apply.addEventListener("click", () => loadAbc(els.abcText.value));
 els.keyWidth.addEventListener("input", () => setKeyWidth(Number(els.keyWidth.value)));
 els.fit.addEventListener("click", fitKeyboard);
+// 音と映像のずれ調整（選んだ値は次回も使う）
+function showAvDelay() {
+  const v = settings.avDelay;
+  els.avDelayValue.textContent = (v > 0 ? "+" : "") + v + "ms";
+  const auto = Math.round(deviceAudioLatencyMs());
+  els.avDelayNote.textContent = "音が遅れて聞こえるときは右へ（Bluetooth イヤホンでは大きめに）" + (auto > 0 ? `。端末の遅れ ${auto}ms は自動で補正しています` : "");
+}
+els.avDelay.value = settings.avDelay;
+els.avDelay.addEventListener("input", () => {
+  saveSetting("avDelay", String(Number(els.avDelay.value)));
+  settings.avDelay = Number(els.avDelay.value);
+  showAvDelay();
+});
+showAvDelay();
 // ウクレレ・ギター：次に押さえる場所の予告の出し方（選んだものは次回も使う）
 els.hintMode.value = settings.hintMode;
 // ウクレレの弾き方（メロディ＋コード／ソロ・アレンジ）
