@@ -304,7 +304,9 @@ function frettedMelody(trackNotes, inst) {
 const SOLO_MAX_FRET = 12;
 const SOLO_SPAN = 3; // 和音で指を広げてよい幅（フレット数）
 // メロディを弾く弦の好み（小さいほど良い）。ウクレレの並び：0 = 4弦（ソ）、1 = 3弦（ド）、2 = 2弦（ミ）、3 = 1弦（ラ）
-const SOLO_STRING_COST = [2.5, 2, 0.3, 0];
+// 4弦はなるべく使わない（詳しい人の意見）
+const SOLO_STRING_COST = [5, 2, 0.3, 0];
+const SOLO_FOURTH_STRING_COST = 2; // 和音で 4弦を鳴らすときの減点（足りない音を補うときだけ使う）
 
 /** メロディ全体を、ウクレレの 1弦・2弦で弾きやすい高さにそろえる（曲の形が崩れないよう、全体を同じだけオクターブ移動する） */
 function soloMelodyPitches(notes, inst) {
@@ -435,7 +437,9 @@ function soloVoicing(chord, melody, hand, inst) {
     if (!pcs.includes(tones[0])) score += 3; // ルート（根音）がない
     if (!pcs.includes(tones[1])) score += 2; // 3 度の音がない
     for (const t of tones.slice(2)) if (!pcs.includes(t)) score += 0.5;
-    score += (strings.length - others.length) * 0.8; // 弾かない弦は少ない方がジャラーンと響く
+    // 弾かない弦は少ない方がジャラーンと響く。ただし 4弦はなるべく使わないので、休ませても減点しない
+    score += strings.filter((s) => s !== 0 && frets[s] < 0).length * 0.8;
+    if (frets[0] >= 0 && (!melody || melody.string !== 0)) score += SOLO_FOURTH_STRING_COST;
     if (barre) score += atMin >= 4 ? 3 : 1; // 4 本すべてのセーハは特に避ける
     // 指の数が少なく、広げる幅が狭く、開放弦を使う形ほど弾きやすい
     score += span * 0.5 + fingers * 0.5 - played.filter((x) => x.f === 0).length * 0.2;

@@ -264,10 +264,12 @@ let BASE = "";
             topStrings: f.melody.filter((n) => n.string >= 2).length / f.melody.length,
             maxFret: Math.max(...f.melody.map((n) => n.fret)),
             slides: f.melody.filter((n) => n.slide).length,
+            fourth: f.strums.filter((st) => st.frets[0] >= 0).length + f.melody.filter((n) => n.string === 0).length,
           };
         });
         check(`ソロ・アレンジ「${song}」：節目の和音がある`, r.solo && r.strums >= 4, `${r.strums} か所`);
         check(`ソロ・アレンジ「${song}」：和音は指を広げすぎず・間の弦を休ませず・全部のセーハなし・メロディが一番上`, r.problems.length === 0, r.problems.join(" "));
+        check(`ソロ・アレンジ「${song}」：4弦はなるべく使わない`, r.fourth <= 1, `4弦を使う所 ${r.fourth} か所`);
         check(`ソロ・アレンジ「${song}」：メロディはおもに 1弦・2弦、5 フレットより上も使う`, r.topStrings >= 0.8 && r.maxFret >= 5, `1・2弦 ${Math.round(r.topStrings * 100)}%、最高 ${r.maxFret} フレット、スライド ${r.slides} か所`);
       }
       await page.click("#play-btn");
