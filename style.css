@@ -142,6 +142,8 @@ button:disabled { background: #a0aec0; }
 .key.white span { font-size: clamp(7px, calc(var(--white-w) * 0.3), 11px); white-space: nowrap; }
 .key.white {
   flex: 0 0 var(--white-w);
+  min-width: 0; /* 鍵盤が細いとき、音名の文字で幅が広がらないようにする */
+  overflow: hidden;
   height: 100%;
   border: 1px solid #a0aec0;
   border-radius: 0 0 6px 6px;

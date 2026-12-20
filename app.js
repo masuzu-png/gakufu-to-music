@@ -260,7 +260,7 @@ function buildKeyboard(low, high) {
 
 // 白鍵の幅（px）を変える。黒鍵は白鍵の 6 割の幅にする
 function setKeyWidth(px) {
-  px = Math.max(12, Math.min(60, Math.round(px)));
+  px = Math.max(10, Math.min(60, Math.round(px))); // 音域の広い曲もスマホの縦画面に収まるよう、最小 10px
   els.keyboard.style.setProperty("--white-w", `${px}px`);
   els.keyboard.style.setProperty("--black-w", `${Math.round(px * 0.6)}px`);
   els.keyWidth.value = px;

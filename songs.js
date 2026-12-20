@@ -226,4 +226,154 @@ V:2 clef=bass
 [V:2] G,,6 | C,,6 | G,,4 D,,2 | G,,4 |]
 `,
   },
+  {
+    title: "【クラシック】トルコ行進曲（モーツァルト）冒頭",
+    abc: `X:20
+T:トルコ行進曲（ピアノ・ソナタ K.331 第3楽章より）
+C:W. A. Mozart
+M:2/4
+L:1/16
+Q:1/4=100
+K:Am
+%%score {1 2}
+V:1 clef=treble
+V:2 clef=bass
+[V:1] B A ^G A | c2 z2 d c B c | e2 z2 f e ^d e | b a ^g a b a ^g a |
+[V:2] z4 | A,2 [CE]2 [CE]2 [CE]2 | A,2 [CE]2 [CE]2 [CE]2 | A,2 [CE]2 A,2 [CE]2 |
+[V:1] c'4 a2 c'2 | {ga}b2 [^fa]2 [eg]2 [^fa]2 | {ga}b2 [^fa]2 [eg]2 [^fa]2 | {ga}b2 [^fa]2 [eg]2 [^d^f]2 |
+[V:2] A,2 [CE]2 [CE]2 [CE]2 | E,2 [B,E]2 [B,E]2 [B,E]2 | E,2 [B,E]2 [B,E]2 [B,E]2 | E,2 [B,E]2 B,,2 B,2 |
+[V:1] e4 [ce]2 [df]2 | [eg]2 [eg]2 a g f e | [Bd]2 G2 [ce]2 [df]2 | [eg]2 [eg]2 a g f e |
+[V:2] E,4 z4 | C,2 C2 E,2 E2 | G,4 z4 | C,2 C2 E,2 E2 |
+[V:1] [Bd]4 [Ac]2 [Bd]2 | [ce]2 [ce]2 f e d c | [^GB]2 E2 [Ac]2 [Bd]2 | [ce]2 [ce]2 f e d c |
+[V:2] G,4 z4 | A,,2 A,2 C,2 C2 | E,4 z4 | A,,2 A,2 C,2 C2 |
+[V:1] [^GB]4 B A ^G A | c2 z2 d c B c | e2 z2 f e ^d e | b a ^g a b a ^g a |
+[V:2] E,4 z4 | A,2 [CE]2 [CE]2 [CE]2 | A,2 [CE]2 [CE]2 [CE]2 | A,2 [CE]2 A,2 [CE]2 |
+[V:1] c'4 a2 b2 | c'2 b2 a2 ^g2 | a2 e2 f2 d2 | c4 B3 A/ B/ |
+[V:2] F,2 [A,^D]2 [A,^D]2 [A,^D]2 | E,2 [A,E]2 D,2 [F,B,]2 | C,2 [E,A,]2 D,2 [F,B,]2 | [E,A,]2 [E,A,]2 [E,^G,]2 [E,^G,]2 |
+[V:1] A4 z4 |]
+[V:2] [A,,A,]4 z4 |]
+`,
+  },
+  {
+    title: "【クラシック】エリーゼのために（ベートーヴェン）",
+    abc: `X:21
+T:エリーゼのために
+C:L. v. Beethoven
+M:3/8
+L:1/16
+Q:1/8=120
+K:Am
+%%score {1 2}
+V:1 clef=treble
+V:2 clef=bass
+[V:1] e ^d | e ^d e B =d c | A2 z C E A | B2 z E ^G B |
+[V:2] z2 | z6 | A,, E, A, z3 | E,, E, ^G, z3 |
+[V:1] c2 z E e ^d | e ^d e B =d c | A2 z C E A | B2 z E c B |
+[V:2] A,, E, A, z3 | z6 | A,, E, A, z3 | E,, E, ^G, z3 |
+[V:1] A2 z B c d | e3 G f e | d3 F e d | c3 E d c |
+[V:2] A,, E, A, z3 | C, G, C z3 | G,, G, B, z3 | A,, E, A, z3 |
+[V:1] B2 z E e z | e e e' ^d e ^d | e ^d e ^d e ^d | e ^d e B =d c |
+[V:2] E,, E, E z2 E | z6 | z6 | z6 |
+[V:1] A2 z C E A | B2 z E ^G B | c2 z E e ^d | e ^d e B =d c |
+[V:2] A,, E, A, z3 | E,, E, ^G, z3 | A,, E, A, z3 | z6 |
+[V:1] A2 z C E A | B2 z E c B | A4 z2 |]
+[V:2] A,, E, A, z3 | E,, E, ^G, z3 | A,, E, A,2 z2 |]
+`,
+  },
+  {
+    title: "【クラシック】メヌエット ト長調（ペツォールト）",
+    abc: `X:22
+T:メヌエット ト長調（BWV Anh.114）
+C:Ch. Petzold
+M:3/4
+L:1/8
+Q:1/4=100
+K:G
+%%score {1 2}
+V:1 clef=treble
+V:2 clef=bass
+[V:1] d2 G A B c | d2 G2 G2 | e2 c d e f | g2 G2 G2 |
+[V:2] [G,B,D]4 A,2 | B,6 | C6 | B,6 |
+[V:1] c2 d c B A | B2 c B A G | F2 G A B G | {B}A6 |
+[V:2] A,6 | G,6 | D2 B,2 G,2 | D2 D, C B, A, |
+[V:1] d2 G A B c | d2 G2 G2 | e2 c d e f | g2 G2 G2 |
+[V:2] B,4 A,2 | G,2 B,2 G,2 | C6 | B,2 C B, A, G, |
+[V:1] c2 d c B A | B2 c B A G | A2 B A G F | G6 |]
+[V:2] A,4 F,2 | G,4 B,2 | C2 D2 D,2 | G,4 G,,2 |]
+`,
+  },
+  {
+    title: "【クラシック】インヴェンション 第1番（バッハ）冒頭",
+    abc: `X:23
+T:インヴェンション 第1番 ハ長調（BWV 772）
+C:J. S. Bach
+M:4/4
+L:1/16
+Q:1/4=72
+K:C
+%%score {1 2}
+V:1 clef=treble
+V:2 clef=bass
+[V:1] z C D E F D E C G2 c2 B2 c2 | d G A B c A B G d2 g2 f2 g2 |
+[V:2] z8 z C, D, E, F, D, E, C, | G,2 G,,2 z4 z G, A, B, C A, B, G, |
+[V:1] e a g f e g f a g f e d c e d f | e d c B A c B d c B A G ^F A G B |
+[V:2] C2 B,2 C2 D2 E2 G,2 A,2 B,2 | C2 E,2 ^F,2 G,2 A,2 B,2 C4 |
+[V:1] A2 D2 c3 d B A G ^F E G ^F A | G B A c B d c e d B/ c/ d g B2 A G |
+[V:2] C D, E, ^F, G, E, ^F, D, G,2 B,,2 C,2 D,2 | E,2 ^F,2 G,2 E,2 B,,3 C, D,2 D,,2 |
+[V:1] G2 z2 z4 z8 |]
+[V:2] G,,2 z2 z4 z8 |]
+`,
+  },
+  {
+    title: "【クラシック】ソナチネ Op.36-1 第1楽章（クレメンティ）提示部",
+    abc: `X:24
+T:ソナチネ Op.36-1 第1楽章
+C:M. Clementi
+M:C|
+L:1/8
+Q:1/4=120
+K:C
+%%score {1 2}
+V:1 clef=treble
+V:2 clef=bass
+[V:1] c2 e c G2 G2 | c2 e c G2 g2 | f e d c B c B c | d c B A G2 z2 |
+[V:2] C,2 z2 z4 | C,2 z2 z4 | C,2 z2 C,2 z2 | G,,2 z2 G, F, E, D, |
+[V:1] c2 e c G2 G2 | e2 g e c2 e c | d B c A B G A ^F | G A B c d e ^f g |
+[V:2] C,2 z2 z4 | C2 z2 z2 ^F,2 | G,2 C,2 D,2 D,,2 | G,,2 z2 z4 |
+[V:1] A2 a2 a2 a2 | B c d e ^f g a b | c2 c'2 c'2 c'2 | d g b d' c' b a g |
+[V:2] ^F, D A, D ^F, D A, D | G,2 z2 z4 | A, D C D A, D C D | B,2 z2 z4 |
+[V:1] ^f e g ^f a g ^f e | e d c B d c B A | G6 z2 |]
+[V:2] C2 z2 C,2 z2 | D,2 z2 D,,2 z2 | G,, B,, D, G, G,,2 z2 |]
+`,
+  },
+  {
+    title: "【クラシック】アラベスク（ブルグミュラー）",
+    abc: `X:25
+T:アラベスク（25の練習曲 Op.100 第2番）
+C:J. F. F. Burgmüller
+M:2/4
+L:1/16
+Q:1/4=120
+K:Am
+%%score {1 2}
+V:1 clef=treble
+V:2 clef=bass
+[V:1] z8 | z8 | A B c B A2 z2 | A B c d e2 z2 |
+[V:2] [A,CE]4 [A,CE]4 | [A,CE]4 [A,CE]4 | [A,CE]4 [A,CE]4 | [A,CE]4 [A,CE]4 |
+[V:1] d e f g a2 z2 | a b c' d' e'2 z2 | z2 e2 e2 f2 | d2 z2 d4- |
+[V:2] [A,DF]4 [A,DF]4 | [A,CE]4 [A,CE]4 | [G,CE]4 [G,CE]4 | [G,B,F]4 [G,B,F]4 |
+[V:1] d2 g2 d2 e2 | c4 c'2 z2 | e6 B2 | c6 A2 |
+[V:2] [G,B,F]4 [G,B,F]4 | [CE]6 z2 | ^G, A, B, A, ^G,2 z2 | A, B, C D E2 z2 |
+[V:1] e6 B2 | c6 A2 | a6 e2 | f6 e2 |
+[V:2] ^G, A, B, A, ^G,2 z2 | A, B, C D E2 z2 | ^C D E D ^C2 z2 | D E F G A2 G2 |
+[V:1] d2 c2 B2 A2 | ^G4 e4 | A B c B A2 z2 | A B c d e2 z2 |
+[V:2] F2 E2 D2 ^D2 | E2 =D2 C2 B,2 | [A,CE]4 [A,CE]4 | [A,CE]4 [A,CE]4 |
+[V:1] d e f g a2 z2 | a b c' d' e'2 z2 | z2 B2 B2 c2 | A4 e4- |
+[V:2] [A,DF]4 [A,DF]4 | [A,CE]4 [A,CE]4 | [A,DE]4 [A,DE]4 | [A,CE]4 [A,CE]4 |
+[V:1] e2 B2 B2 c2 | A B c B A2 z2 | d e f g a2 z2 | a b c' b a2 z2 |
+[V:2] [A,DE]4 [A,DE]4 | [A,CE]4 [A,CE]4 | [A,DF]4 [A,DF]4 | [A,CE]4 [A,CE]4 |
+[V:1] d' e' f' g' a'2 z2 | E D C B, A,2 z2 | [ca]8 |]
+[V:2] [A,DF]4 [A,DF]4 | E, D, C, B,, A,,2 z2 | [A,E]8 |]
+`,
+  },
 ];
