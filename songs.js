@@ -376,4 +376,64 @@ V:2 clef=bass
 [V:2] [A,DF]4 [A,DF]4 | E, D, C, B,, A,,2 z2 | [A,E]8 |]
 `,
   },
+  {
+    title: "【お正月】お正月（瀧廉太郎）",
+    abc: `X:26
+T:お正月
+C:滝廉太郎
+M:4/4
+L:1/8
+Q:1/4=100
+K:F
+%%score {1 2}
+V:1 clef=treble
+V:2 clef=bass
+[V:1] "F"F4 G2 F G | "F"A2 c2 A4 | "C"G2 G2 F2 G2 | "F"A6 z2 |
+[V:2] F,4 C4 | F,4 C4 | C,4 G,4 | F,4 C4 |
+[V:1] "Bb"F F D D "F"C C C2 | "F"F F G G A2 z2 | "F"A A G2 F F F F | "C"G G A A c2 z2 |
+[V:2] _B,,2 F,2 F,2 C2 | F,4 C4 | F,4 C4 | C,4 G,4 |
+[V:1] "F"F4 G2 F G | "F"A2 c2 A2 A2 | "C"G2 G2 A2 G2 | "F"F6 z2 |]
+[V:2] F,4 C4 | F,4 C4 | C,4 G,4 | F,6 z2 |]
+`,
+  },
+  {
+    title: "【お正月】一月一日（上真行）",
+    abc: `X:27
+T:一月一日
+C:上真行
+M:4/4
+L:1/8
+Q:1/4=90
+K:D
+%%score {1 2}
+V:1 clef=treble
+V:2 clef=bass
+[V:1] "D"A4 B2 A2 | "D"F3 E D2 D2 | "A7"E2 E2 A3 G | "D"F6 z2 |
+[V:2] D,4 A,4 | D,4 A,4 | A,,4 E,4 | D,4 A,4 |
+[V:1] "D"A4 B2 A2 | "D"F3 E D2 D2 | "A7"E2 E2 F3 E | "D"D6 z2 |
+[V:2] D,4 A,4 | D,4 A,4 | A,,4 E,4 | D,4 z4 |
+[V:1] "G"d2 d2 d2 B2 | "D"d4 A2 A2 | "G"B2 B2 "A7"A3 G | "D"F6 z2 |
+[V:2] G,,4 D,4 | D,4 A,4 | G,,4 A,,4 | D,4 A,4 |
+[V:1] "D"A4 B2 A2 | "G"d3 B A2 G2 | "A7"F2 A2 G3 E | "D"D6 z2 |]
+[V:2] D,4 A,4 | G,,4 D,4 | A,,4 E,4 | D,6 z2 |]
+`,
+  },
+  {
+    title: "【お正月】たこの歌（文部省唱歌）",
+    abc: `X:28
+T:たこの歌
+C:文部省唱歌
+M:2/4
+L:1/8
+Q:1/4=96
+K:C
+%%score {1 2}
+V:1 clef=treble
+V:2 clef=bass
+[V:1] "C"G2 EF | "C"G2 EF | "C"G2 A2 | "C"G4 | "F"A2 A2 | "C"G2 E2 | "C"E2 C2 | "G"D4 |
+[V:2] C,2 G,2 | C,2 G,2 | C,2 G,2 | C,2 G,2 | F,2 C2 | C,2 G,2 | C,2 G,2 | G,,2 D,2 |
+[V:1] "C"G2 EF | "C"G2 EF | "C"G2 A2 | "C"G4 | "F"A2 A2 | "C"G2 E2 | "G"D2 E2 | "C"C4 |]
+[V:2] C,2 G,2 | C,2 G,2 | C,2 G,2 | C,2 G,2 | F,2 C2 | C,2 G,2 | G,,2 D,2 | C,4 |]
+`,
+  },
 ];
