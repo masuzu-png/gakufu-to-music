@@ -9,7 +9,7 @@ MusicXML は、楽譜アプリ（MuseScore など）や楽譜の読み取りア�
 - サンプル曲の楽譜を表示する（すべて著作権の切れた曲。きらきら星、よろこびの歌、メリーさんのひつじ、かえるの合唱、ちょうちょう、ロンドン橋、聖者の行進、ジングルベル、きよしこの夜、アメイジング・グレイス、ハッピーバースデー（ウクレレ向きのト長調）など。歌詞は入れていない）
 - お正月の曲 3 曲（【お正月】と付いた曲）：お正月（滝廉太郎）、一月一日（上真行）、たこの歌（文部省唱歌）。メロディ＋左手の 2 段でコード名つき。お正月と一月一日は原譜の調（ヘ長調・ニ長調）で、原譜を写した公開データと 1 音ずつ照らし合わせた。歌詞は入れていない（お正月の作詞者の著作権は 2039 年まで続く）
 - 越天楽（雅楽・お試し版）：GagakuXML（CC BY 4.0、関真太郎による雅楽譜の機械可読化 https://github.com/sseki27skt/GagakuXML ）の龍笛・平調「越天楽」の譜字を、目安の対応（丅=レ、六=ミ、亍=ファ♯、中=ラ、夕=シ、丄=ド♯、五=レ、干=ミ）で 1 オクターブ下のドレミに当てはめたもの。長さは拍子の印から次の印までを 2 拍とし、大きい字と小さい字の比で配った。実際の雅楽の音の高さ・揺れ・間とは違う、雰囲気を知るための参考版。左手は笙の代わりにミとシをのばす
-- ピアノのステップアップ用に、クラシック 6 曲の主な部分も入れている（【クラシック】と付いた曲）。トルコ行進曲（モーツァルト）、エリーゼのために（ベートーヴェン）、メヌエット ト長調（ペツォールト）、インヴェンション第 1 番（バッハ）、ソナチネ Op.36-1 第 1 楽章（クレメンティ）、アラベスク（ブルグミュラー）。音は、公開されている原典の電子楽譜（Mozart: Alte Mozart-Ausgabe の Humdrum 版、Beethoven: Breitkopf 版の MEI、Bach: Humdrum 版、ほか Mutopia Project・CC0 の LilyPond 版）を見て書き起こした。繰り返しは省き、装飾音の一部は省略している
+- ピアノのステップアップ用に、クラシック 6 曲の主な部分も入れている（【クラシック】と付いた曲）。トルコ行進曲（モーツァルト）、エリーゼのために（ベートーヴェン）、メヌエット ト長調（ペツォールト）、インヴェンション第 1 番（バッハ）、ソナチネ Op.36-1 第 1 楽章（クレメンティ）、アラベスク（ブルグミュラー）。音は、作曲当時の楽譜をもとにした公開の電子楽譜を見て書き起こした（くわしくは下の「出典とライセンス」）。繰り返しは省き、装飾音の一部は省略している
   - 多くの曲はメロディ＋左手の2段で、コード名つき（ウクレレ表示でそのコードを使う）
 - ピアノの音で再生する
 - 🔁 リピート：オンにすると、最後まで弾いたら最初から繰り返す（オン・オフは次回も覚えている）
@@ -64,10 +64,40 @@ MusicXML は、楽譜アプリ（MuseScore など）や楽譜の読み取りア�
 | `vendor/abcjs-basic-min.js` | 楽譜の表示と再生に使うライブラリ [abcjs](https://github.com/paulrosen/abcjs)（MIT ライセンス） |
 | `vendor/xml2abc.js` | MusicXML を ABC に変換するライブラリ [xml2abc-js](https://wim.vree.org/js/xml2abc-js_index.html)（Willem Vree 作、LGPL-3.0） |
 | `vendor/jquery.min.js` | xml2abc が使うライブラリ [jQuery](https://jquery.com/)（MIT ライセンス） |
+| `vendor/*-LICENSE*`, `vendor/GPL-3.0.txt` | 上のライブラリのライセンス文（LGPL-3.0 は GPL-3.0 の本文とあわせて読むため、GPL-3.0 の本文も置いている） |
 
 `vendor/xml2abc.js` と `vendor/jquery.min.js` は、MusicXML ファイルを開いたときに初めて読み込みます（アプリを開いたときの通信量を減らすため）。
 
 ピアノの音源は、再生するときにインターネットから読み込みます。一度作った音は、同じ曲・速さ・楽器のあいだ使い回します（リピートや再生し直しで作り直さない）。
+
+## 出典とライセンス
+
+### 使っているプログラム
+| もの | 作者 | ライセンス |
+|---|---|---|
+| [abcjs](https://github.com/paulrosen/abcjs) 6.7.3 | Paul Rosen, Gregory Dyke | MIT（`vendor/abcjs-LICENSE.md`） |
+| [xml2abc-js](https://wim.vree.org/js/xml2abc-js_index.html) | Willem Vree | LGPL-3.0（`vendor/xml2abc-LICENSE`, `vendor/GPL-3.0.txt`）。変更せずにそのまま使い、元のソースコードのまま置いている |
+| [jQuery](https://jquery.com/) 4.1.0 | OpenJS Foundation and other contributors | MIT（`vendor/jquery-LICENSE.txt`） |
+
+### 楽器の音
+再生のときに、abcjs の作者が公開している音のデータ [midi-js-soundfonts](https://github.com/paulrosen/midi-js-soundfonts)（`abcjs` フォルダ）を読み込んで鳴らしている。元の音源は FluidR3_GM（Frank Wen 作、[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)）。このリポジトリには音のデータは入れていない。
+
+### サンプル曲
+曲そのものは、すべて著作権の保護期間が終わった曲（作者不明の曲を含む）。歌詞は入れていない。楽譜はこのアプリ用に書き直したもので、音の確認に次の公開データを使った。
+
+| 曲 | 確認に使ったデータ | 作者・ライセンス |
+|---|---|---|
+| トルコ行進曲 | [Mutopia Project](https://www.mutopiaproject.org/) KV331 第3楽章 | Rune Zedeler, Chris Sawer、CC0（パブリックドメイン） |
+| エリーゼのために | [Beethoven_WoO59_BreitkopfHaertel](https://github.com/trompamusic-encodings/Beethoven_WoO59_BreitkopfHaertel) | Werner Goebl（ウィーン国立音楽大学、TROMPA プロジェクト）、[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| メヌエット ト長調 | [lilypond-piano-bwvanh114-115](https://github.com/jeandeaual/lilypond-piano-bwvanh114-115) | jeandeaual（GitHub）、CC0 |
+| インヴェンション 第1番 | Mutopia Project BWV 772 | Jeff Covey、[CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)（音の確認だけに使い、データは写していない） |
+| ソナチネ Op.36-1 | Mutopia Project Op.36 No.1 | Brian D. Rude、CC0 |
+| アラベスク | Mutopia Project Op.100 No.2 | Bas Wassink、CC0 |
+| お正月、一月一日 | [tommie-circuit-workbook](https://github.com/tommie-jp/tommie-circuit-workbook) のメロディのデータ | tommie-jp、[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。調とオクターブをもとの楽譜に合わせ、左手とコードを付け足した |
+| たこの歌 | [kalz2q/elm-examples](https://github.com/kalz2q/elm-examples) のドレミの一覧 | 音の並びの確認だけに使った。リズムはこのアプリで付けた |
+| 越天楽（お試し版） | [GagakuXML](https://github.com/sseki27skt/GagakuXML) の龍笛・平調「越天楽」 | 関真太郎、[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。譜字を目安の対応でドレミに当てはめ、長さを割り振り、左手を付け足した（上の説明を参照） |
+
+ほかのサンプル曲（きらきら星、ちょうちょう、きよしこの夜など）は、よく知られた古い曲をこのアプリ用に書いたもの。
 
 ## 自動テスト
 

@@ -317,7 +317,7 @@ V:2 clef=bass
 [V:1] z C D E F D E C G2 c2 B2 c2 | d G A B c A B G d2 g2 f2 g2 |
 [V:2] z8 z C, D, E, F, D, E, C, | G,2 G,,2 z4 z G, A, B, C A, B, G, |
 [V:1] e a g f e g f a g f e d c e d f | e d c B A c B d c B A G ^F A G B |
-[V:2] C2 B,2 C2 D2 E2 G,2 A,2 B,2 | C2 E,2 ^F,2 G,2 A,2 B,2 C4 |
+[V:2] C2 B,2 C2 D2 E2 G,2 A,2 B,2 | C2 E,2 ^F,2 G,2 A,2 B,2 C4- |
 [V:1] A2 D2 c3 d B A G ^F E G ^F A | G B A c B d c e d B/ c/ d g B2 A G |
 [V:2] C D, E, ^F, G, E, ^F, D, G,2 B,,2 C,2 D,2 | E,2 ^F,2 G,2 E,2 B,,3 C, D,2 D,,2 |
 [V:1] G2 z2 z4 z8 |]
