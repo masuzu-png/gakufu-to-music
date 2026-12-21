@@ -201,6 +201,13 @@ let BASE = "";
       check("ウクレレ：指板が表示され、4 本の弦になる", visible && f.strings === 4);
       check("ウクレレ：楽譜のコード名を使う（推定ではない）", !f.estimated && f.chords[0].name === "C");
       check("ウクレレ：C の押さえ方が 0003", JSON.stringify(f.chords[0].shape) === "[0,0,0,3]");
+      const fing = await page.evaluate(() => {
+        const F = ["人", "中", "薬", "小"];
+        const name = (inst, n) => { const sh = chordShape(parseChordName(n), FRETTED[inst]); return (chordFingering(sh) || []).map((f, i) => (sh[i] > 0 ? F[f] : "-")).join(""); };
+        return { C: name("ukulele", "C"), G: name("ukulele", "G"), Bb: name("ukulele", "Bb"), gC: name("guitar", "C"), gF: name("guitar", "F") };
+      });
+      check("コード図の指：ウクレレ C=薬、G=人薬中、B♭=人のセーハ、ギター C・F も教本どおり",
+        fing.C === "---薬" && fing.G === "-人薬中" && fing.Bb === "薬中人人" && fing.gC === "-薬中-人-" && fing.gF === "人薬小中人人", JSON.stringify(fing));
       check("ウクレレ：メロディは 0〜12 フレット", f.melody.length > 0 && f.melody.every((n) => n.fret >= 0 && n.fret <= 12));
       const fourth = await page.evaluate(() => SONGS.map((song) => {
         const div = document.createElement("div");

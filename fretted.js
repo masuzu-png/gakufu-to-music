@@ -516,8 +516,13 @@ class FrettedView {
   }
 
   /** これより高くしても、弦の間が広がらず下が空くだけ、という高さ（ヘッダー・コードの帯・フレット番号＋弦 1 本 120px） */
+  /** 上の欄（今のコード名と、次のコードの押さえ方の図）の高さ。図の丸に指の名前が入る大きさにする */
+  headerHeight() {
+    return Math.max(84, this.inst.strings.length * 16 + 12);
+  }
+
   maxUsefulHeight() {
-    return 60 + 26 + 16 + this.inst.strings.length * 120 + 8;
+    return this.headerHeight() + 26 + 16 + this.inst.strings.length * 120 + 8;
   }
 
   /** 今ソロ・アレンジで表示しているか */
@@ -686,7 +691,7 @@ class FrettedView {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
 
-    const headerH = 60; // 今のコード名と、次のコードの押さえ方の小さな図
+    const headerH = this.headerHeight(); // 今のコード名と、次のコードの押さえ方の小さな図
     const chordLaneH = 26;
     const fretNumH = 16;
     const top = headerH + chordLaneH;
@@ -736,7 +741,7 @@ class FrettedView {
       ctx.fillStyle = this.chordColor(nextGrip.chord);
       ctx.fillText(nm, x, 34);
       x += ctx.measureText(nm).width + 8;
-      const dw = Math.min(120, Math.max(80, W * 0.22));
+      const dw = Math.min(150, Math.max(96, W * 0.26));
       drawMiniChord(ctx, nextGrip.shape, this.chordColor(nextGrip.chord), x, 6, dw, headerH - 12);
     }
     ctx.textAlign = "center";
@@ -952,7 +957,48 @@ function chordBarsWithoutMelody(chords, melody, inst) {
  * コードの押さえ方の小さな図。下の指板と同じ向き（左がナット、上が 1弦、下が 4弦）で、押さえる場所を点で示す。
  * 高い位置を押さえるコードは、左端に始まりのフレット番号を出す。
  */
+const FINGER_NAMES = ["人", "中", "薬", "小"]; // 人差し指・中指・薬指・小指
+
+/**
+ * 押さえ方 shape（弦ごとのフレット。-1 は弾かない、0 は開放弦）を、どの指で押さえるかを決める。
+ * 返り値は弦ごとの指（0 = 人差し指 … 3 = 小指、押さえない弦は -1）。4 本の指で足りなければ null。
+ * - 押さえる場所が 1 つだけなら、フレットの番号の指（1 フレット = 人差し指、3 フレット = 薬指。C の 0003 は薬指）
+ * - いちばん低いフレットに 2 つ以上あり、そこから 1弦までをまとめて押さえられ、さらに
+ *   「3 つ以上ある」「1弦までつながって並ぶ」「指が 4 本では足りない」のどれかなら、人差し指のセーハ
+ * - 残りは、フレットの低い順（同じフレットなら低い弦から）に、人差し指・中指・薬指・小指と割り当てる
+ */
+function chordFingering(shape) {
+  const fingers = shape.map(() => -1);
+  const pressed = shape.map((f, s) => ({ f, s })).filter((p) => p.f > 0);
+  if (!pressed.length) return fingers;
+  if (pressed.length === 1) {
+    fingers[pressed[0].s] = Math.min(3, pressed[0].f <= 4 ? pressed[0].f - 1 : 0);
+    return fingers;
+  }
+  const minF = Math.min(...pressed.map((p) => p.f));
+  const atMin = pressed.filter((p) => p.f === minF);
+  let next = 0;
+  let rest = pressed;
+  const from = Math.min(...atMin.map((p) => p.s));
+  const strs = atMin.map((p) => p.s);
+  const runToFirst = strs[strs.length - 1] === shape.length - 1 && strs.every((s, i) => i === 0 || s === strs[i - 1] + 1); // 1弦までつながって並ぶ
+  const needBarre = atMin.length >= 3 || runToFirst || pressed.length > 4; // G（0232）のように指が足りる形はセーハにしない
+  const barreOk = needBarre && atMin.length >= 2 && pressed.some((p) => p.f > minF) && shape.slice(from).every((f) => f >= minF);
+  if (barreOk) {
+    for (const p of atMin) fingers[p.s] = 0;
+    rest = pressed.filter((p) => p.f > minF);
+    next = 1;
+  }
+  rest.sort((a, b) => a.f - b.f || a.s - b.s);
+  for (const p of rest) {
+    if (next > 3) return null;
+    fingers[p.s] = next++;
+  }
+  return fingers;
+}
+
 function drawMiniChord(ctx, shape, color, x, y, w, h) {
+  const fingering = chordFingering(shape);
   const pressed = shape.filter((f) => f > 0);
   const maxF = pressed.length ? Math.max(...pressed) : 0;
   const base = maxF > 4 ? Math.min(...pressed) : 1; // 1〜4 フレットに収まらなければ、始まりをずらす
@@ -993,9 +1039,20 @@ function drawMiniChord(ctx, shape, color, x, y, w, h) {
       return;
     }
     if (f === 0) return;
+    const cx = gx + (f - base + 0.5) * colW;
     ctx.beginPath();
-    ctx.arc(gx + (f - base + 0.5) * colW, yOf(s), r, 0, Math.PI * 2);
+    ctx.arc(cx, yOf(s), r, 0, Math.PI * 2);
     ctx.fill();
+    // 丸の真ん中に、押さえる指の名前（人・中・薬・小）
+    if (fingering && fingering[s] >= 0 && r >= 5) {
+      ctx.save();
+      ctx.fillStyle = "#fff";
+      ctx.font = `bold ${Math.round(r * 1.3)}px system-ui, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(FINGER_NAMES[fingering[s]], cx, yOf(s) + 0.5);
+      ctx.restore();
+    }
   });
 }
 
