@@ -874,6 +874,8 @@ class FrettedView {
     const r = Math.max(5, Math.min(16, laneH * 0.3, fretW * 0.36));
     // ソロ・アレンジでは、節目の和音を鳴らしている間だけ、その押さえ方を出す（メロディの弦は下の青い丸で出す）
     const grip = solo ? strum.cur && { chord: strum.cur.chord, shape: strum.cur.frets.map((f, s) => (s === strum.cur.top ? 0 : f)) } : cur && { chord: cur.chord, shape: this.shape(cur.chord) };
+    // 押さえる指（ソロ・アレンジでは、メロディの音も含めた和音全体で決める）
+    const gripFingers = grip && chordFingering(solo ? strum.cur.frets : grip.shape);
     if (grip) {
       const color = this.chordColor(grip.chord);
       ctx.globalAlpha = 0.5; // コードの印は透けた薄い色にして、メロディの印を目立たせる
@@ -892,6 +894,12 @@ class FrettedView {
         ctx.arc(fretX(f), yOf(s), r, 0, Math.PI * 2);
         ctx.fillStyle = color;
         ctx.fill();
+        // 丸の真ん中に押さえる指の名前（人・中・薬・小）。丸は薄いので、文字は濃い色ではっきり出す
+        if (gripFingers && gripFingers[s] >= 0 && r >= 7) {
+          ctx.globalAlpha = 1;
+          drawFingerName(ctx, gripFingers[s], fretX(f), yOf(s), r, "#1a202c");
+          ctx.globalAlpha = 0.5;
+        }
       });
       ctx.globalAlpha = 1;
     }
@@ -997,6 +1005,17 @@ function chordFingering(shape) {
   return fingers;
 }
 
+/** 丸（中心 x, y、半径 r）の真ん中に指の名前を書く */
+function drawFingerName(ctx, finger, x, y, r, color) {
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.font = `bold ${Math.round(Math.min(r * 1.3, 18))}px system-ui, sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(FINGER_NAMES[finger], x, y + 0.5);
+  ctx.restore();
+}
+
 function drawMiniChord(ctx, shape, color, x, y, w, h) {
   const fingering = chordFingering(shape);
   const pressed = shape.filter((f) => f > 0);
@@ -1044,15 +1063,7 @@ function drawMiniChord(ctx, shape, color, x, y, w, h) {
     ctx.arc(cx, yOf(s), r, 0, Math.PI * 2);
     ctx.fill();
     // 丸の真ん中に、押さえる指の名前（人・中・薬・小）
-    if (fingering && fingering[s] >= 0 && r >= 5) {
-      ctx.save();
-      ctx.fillStyle = "#fff";
-      ctx.font = `bold ${Math.round(r * 1.3)}px system-ui, sans-serif`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(FINGER_NAMES[fingering[s]], cx, yOf(s) + 0.5);
-      ctx.restore();
-    }
+    if (fingering && fingering[s] >= 0 && r >= 5) drawFingerName(ctx, fingering[s], cx, yOf(s), r, "#fff");
   });
 }
 
