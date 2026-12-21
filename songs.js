@@ -436,4 +436,24 @@ V:2 clef=bass
 [V:2] C,2 G,2 | C,2 G,2 | C,2 G,2 | C,2 G,2 | F,2 C2 | C,2 G,2 | G,,2 D,2 | C,4 |]
 `,
   },
+  {
+    title: "【お正月】越天楽（雅楽・お試し版）",
+    abc: `X:29
+T:越天楽（お試し版：龍笛の譜を目安でドレミにしたもの）
+C:雅楽
+M:4/4
+L:1/16
+Q:1/4=56
+K:Edor
+%%score {1 2}
+V:1 clef=treble
+V:2 clef=bass
+[V:1] E4 F4 A3 B2 A3 | F6 E2 F8 | E3 F3 F2 d3 c B2 d c | F6 E2 F8 |
+[V:2] [E,B,]16 | [E,B,]16 | [E,B,]16 | [E,B,]16 |
+[V:1] A8 A3 B d2 c2 | A3 B2 A3 F3 A2 B3 | d3 c3 B2 A3 B3 d c | F6 E2 F8 |
+[V:2] [E,B,]16 | [E,B,]16 | [E,B,]16 | [E,B,]16 |
+[V:1] F8 F3 E D4 | d3 c3 c A B8 | D4 E4 D4- D B3 | B16 |]
+[V:2] [E,B,]16 | [E,B,]16 | [E,B,]16 | [E,B,]16 |]
+`,
+  },
 ];
