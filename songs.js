@@ -456,4 +456,70 @@ V:2 clef=bass
 [V:2] [E,B,]16 | [E,B,]16 | [E,B,]16 | [E,B,]16 |]
 `,
   },
+  {
+    title: "【ゲームでおなじみ】コロブチカ（ロシア民謡）",
+    abc: `X:30
+T:コロブチカ（ロシア民謡）
+C:ロシア民謡
+M:4/4
+L:1/8
+Q:1/4=120
+K:Am
+%%score {1 2}
+V:1 clef=treble
+V:2 clef=bass
+[V:1] "E"e2 Bc d2 cB | "Am"A2 Ac e2 dc | "E"B3 c d2 e2 | "Am"c2 A2 A4 |
+[V:2] E,2 B,,2 E,2 B,,2 | A,,2 E,2 A,,2 E,2 | E,2 B,,2 E,2 B,,2 | A,,2 E,2 A,,2 E,2 |
+[V:1] "Dm"z d2 f a2 gf | "C"e3 c e2 dc | "E"B2 Bc d2 e2 | "Am"c2 A2 A4 |
+[V:2] D,2 A,2 D,2 A,2 | C,2 G,2 C,2 G,2 | E,2 B,,2 E,2 B,,2 | A,,2 E,2 A,,2 E,2 |
+[V:1] "E"e2 Bc d2 cB | "Am"A2 Ac e2 dc | "E"B3 c d2 e2 | "Am"c2 A2 A4 |
+[V:2] E,2 B,,2 E,2 B,,2 | A,,2 E,2 A,,2 E,2 | E,2 B,,2 E,2 B,,2 | A,,2 E,2 A,,2 E,2 |
+[V:1] "Dm"z d2 f a2 gf | "C"e3 c e2 dc | "E"B2 Bc d2 e2 | "Am"c2 A2 A4 |]
+[V:2] D,2 A,2 D,2 A,2 | C,2 G,2 C,2 G,2 | E,2 B,,2 E,2 B,,2 | A,,2 E,2 A,,4 |]
+`,
+  },
+  {
+    title: "【ゲームでおなじみ】天国と地獄（オッフェンバック）",
+    abc: `X:31
+T:天国と地獄（地獄のオルフェ）より ギャロップ
+C:J. Offenbach
+M:4/4
+L:1/8
+Q:1/4=120
+K:D
+%%score {1 2}
+V:1 clef=treble
+V:2 clef=bass
+[V:1] "D"d4 "A7"egfe | "D"a2 a2 abfg | "A7"e2 e2 egfe | "D"dd'c'b "A7"agfe |
+[V:2] D,2 [F,A,]2 A,,2 [E,G,]2 | D,2 [F,A,]2 A,,2 [F,A,]2 | A,,2 [E,G,]2 E,2 [E,G,]2 | D,2 [F,A,]2 A,,2 [E,G,]2 |
+[V:1] "D"d4 "A7"egfe | "D"a2 a2 abfg | "A7"e2 e2 egfe | "D"da "A7"ef "D"d2 z2 |
+[V:2] D,2 [F,A,]2 A,,2 [E,G,]2 | D,2 [F,A,]2 A,,2 [F,A,]2 | A,,2 [E,G,]2 E,2 [E,G,]2 | D,2 A,,2 D,2 z2 |
+[V:1] "D"d4 "A7"egfe | "D"a2 a2 abfg | "A7"e2 e2 egfe | "D"dd'c'b "A7"agfe |
+[V:2] D,2 [F,A,]2 A,,2 [E,G,]2 | D,2 [F,A,]2 A,,2 [F,A,]2 | A,,2 [E,G,]2 E,2 [E,G,]2 | D,2 [F,A,]2 A,,2 [E,G,]2 |
+[V:1] "D"d4 "A7"egfe | "D"a2 a2 abfg | "A7"e2 e2 egfe | "D"da "A7"ef "D"d2 z2 |]
+[V:2] D,2 [F,A,]2 A,,2 [E,G,]2 | D,2 [F,A,]2 A,,2 [F,A,]2 | A,,2 [E,G,]2 E,2 [E,G,]2 | D,2 A,,2 D,2 z2 |]
+`,
+  },
+  {
+    title: "【ゲームでおなじみ】山の魔王の宮殿にて（グリーグ）",
+    abc: `X:32
+T:山の魔王の宮殿にて（ペール・ギュントより）
+C:E. Grieg
+M:4/4
+L:1/8
+Q:1/4=120
+K:Bm
+%%score {1 2}
+V:1 clef=treble
+V:2 clef=bass
+[V:1] "Bm"B, C D E F D F2 | "C#"=F C =F2 "C"E =C E2 | "Bm"B, C D E F D F B | "D"A F D F A4 |
+[V:2] B,,2 F,2 B,,2 F,2 | C,2 ^G,,2 =C,2 =G,,2 | B,,2 F,2 B,,2 F,2 | D,2 A,2 D,2 A,2 |
+[V:1] "Bm"B, C D E F D F2 | "C#"=F C =F2 "C"E =C E2 | "Bm"B, C D E F D F B | "D"A F D F A4 |
+[V:2] B,,2 F,2 B,,2 F,2 | C,2 ^G,,2 =C,2 =G,,2 | B,,2 F,2 B,,2 F,2 | D,2 A,2 D,2 A,2 |
+[V:1] "Bm"B C d e f d f2 | "C#"=f c =f2 "C"e =c e2 | "Bm"B c d e f d f b | "D"a f d f a4 |
+[V:2] B,,2 F,2 B,,2 F,2 | C,2 ^G,,2 =C,2 =G,,2 | B,,2 F,2 B,,2 F,2 | D,2 A,2 D,2 A,2 |
+[V:1] "Bm"B8 |]
+[V:2] [B,,F,B,]8 |]
+`,
+  },
 ];
