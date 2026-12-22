@@ -204,10 +204,10 @@ let BASE = "";
       const fing = await page.evaluate(() => {
         const F = ["人", "中", "薬", "小"];
         const name = (inst, n) => { const sh = chordShape(parseChordName(n), FRETTED[inst]); return (chordFingering(sh) || []).map((f, i) => (sh[i] > 0 ? F[f] : "-")).join(""); };
-        return { C: name("ukulele", "C"), G: name("ukulele", "G"), Bb: name("ukulele", "Bb"), gC: name("guitar", "C"), gF: name("guitar", "F") };
+        return { C: name("ukulele", "C"), G: name("ukulele", "G"), Bb: name("ukulele", "Bb"), Dm: name("ukulele", "Dm"), gC: name("guitar", "C"), gF: name("guitar", "F"), gAm: name("guitar", "Am") };
       });
-      check("コード図の指：ウクレレ C=薬、G=人薬中、B♭=人のセーハ、ギター C・F も教本どおり",
-        fing.C === "---薬" && fing.G === "-人薬中" && fing.Bb === "薬中人人" && fing.gC === "-薬中-人-" && fing.gF === "人薬小中人人", JSON.stringify(fing));
+      check("コード図の指：ウクレレ C=薬、G=人薬中、B♭=人のセーハ、Dm=薬中人、ギター C・F・Am も教本どおり",
+        fing.C === "---薬" && fing.G === "-人薬中" && fing.Bb === "薬中人人" && fing.Dm === "薬中人-" && fing.gAm === "--中薬人-" && fing.gC === "-薬中-人-" && fing.gF === "人薬小中人人", JSON.stringify(fing));
       const gap = await page.evaluate(() => {
         const F = ["人", "中", "薬", "小"];
         return [[-1, -1, 10, 12], [-1, 1, 3, -1], [-1, 4, 1, -1], [-1, 0, 3, 5]].map((sh) => (chordFingering(sh) || []).map((f, i) => (sh[i] > 0 ? F[f] : "-")).join(""));

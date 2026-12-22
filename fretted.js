@@ -998,6 +998,20 @@ function chordFingering(shape) {
     next = 1;
   }
   rest.sort((a, b) => a.f - b.f || a.s - b.s);
+  // ウクレレでは、同じフレットに 2 つ以上あるとき、低いフレットで押さえた指の弦に近い弦から順に指を置く
+  // （Dm 2210 は 2弦の人差し指の隣の 3弦に中指、4弦に薬指。指が交差しない押さえ方）
+  if (shape.length === 4) {
+    const placed = pressed.filter((p) => p.f === minF && fingers[p.s] === 0).map((p) => p.s);
+    let lastStr = placed.length ? placed[0] : null;
+    const ordered = [];
+    for (const f of [...new Set(rest.map((p) => p.f))]) {
+      const group = rest.filter((p) => p.f === f);
+      if (lastStr !== null) group.sort((a, b) => Math.abs(a.s - lastStr) - Math.abs(b.s - lastStr) || a.s - b.s);
+      ordered.push(...group);
+      lastStr = group[group.length - 1].s;
+    }
+    rest = ordered;
+  }
   // 1 フレットごとに 1 本の指を受け持つ（1 と 3 フレットなら 人・薬。間があいたら指も 1 本とばす）
   const spread = fingers.slice();
   let ok = true;
