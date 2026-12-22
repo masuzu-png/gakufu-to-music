@@ -37,9 +37,9 @@ function check(name, ok, detail = "") {
 // 音の部品を差し替える：音は鳴らさず、作った回数・鳴らし始めた回数・位置の指定を記録する
 function stubAudio() {
   window.addEventListener("DOMContentLoaded", () => {
-    window.__audio = { builds: 0, starts: 0, seeks: [] };
+    window.__audio = { builds: 0, starts: 0, seeks: [], programs: [] };
     ABCJS.synth.CreateSynth = function () {
-      this.init = async () => { window.__audio.builds++; };
+      this.init = async (o) => { window.__audio.builds++; window.__audio.programs.push(o.options.program); };
       this.prime = async () => {};
       this.start = () => { window.__audio.starts++; };
       this.stop = () => {};
@@ -142,6 +142,16 @@ let BASE = "";
       const base = await page.evaluate(() => visualObj.getBpm());
       a = await audio(page);
       check("速さの変更：再生を止めずに切り替わる", s.playing && Math.abs(s.playQpm - base * 0.5) < 1e-6 && a.builds === 2, `qpm=${s.playQpm}`);
+      // 音色：再生中に変えても止まらず、新しい音色の音を作って同じ位置から続ける。「楽器に合わせる」に戻す
+      await page.evaluate(() => { const e = document.getElementById("sound"); e.value = "77"; e.dispatchEvent(new Event("change")); });
+      await wait(page, 300);
+      s = await state(page);
+      a = await audio(page);
+      check("音色：再生中に尺八に変えると、止まらずに尺八の音で続く", s.playing && a.programs[a.programs.length - 1] === 77, `programs=${a.programs.join(",")}`);
+      await page.evaluate(() => { const e = document.getElementById("sound"); e.value = "auto"; e.dispatchEvent(new Event("change")); });
+      await wait(page, 300);
+      a = await audio(page);
+      check("音色：「楽器に合わせる」に戻すとピアノの音", a.programs[a.programs.length - 1] === 0);
       await page.click("#tempo-value"); // 数字を押すと 100% に戻る
       check("速さ：数字を押すと 100% に戻る", (await page.textContent("#tempo-value")) === "100%");
       await wait(page, 900);

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>楽譜 to ミュージック</title>
-  <link rel="stylesheet" href="style.css?v=20270107">
+  <link rel="stylesheet" href="style.css?v=20270108">
 </head>
 <body>
   <header>
@@ -38,6 +38,21 @@
       <details id="settings-more">
         <summary>⚙ 表示の設定</summary>
         <div class="settings-body">
+          <label class="setting">
+            音色
+            <select id="sound">
+              <option value="auto">楽器に合わせる（ピアノ・ウクレレ・ギター）</option>
+              <option value="0">ピアノ</option>
+              <option value="4">エレクトリック・ピアノ（鍵盤）</option>
+              <option value="12">マリンバ（木琴・鉄琴）</option>
+              <option value="27">エレキギター（ギター）</option>
+              <option value="40">バイオリン（弦楽器）</option>
+              <option value="73">フルート（管楽器）</option>
+              <option value="77">尺八（和楽器）</option>
+              <option value="80">ピコピコ音（電子音）</option>
+              <option value="52">合唱（歌声）</option>
+            </select>
+          </label>
           <label class="setting ukulele-only">
             ウクレレの弾き方
             <select id="arrangement">
@@ -122,10 +137,10 @@
   </footer>
 
   <script src="vendor/abcjs-basic-min.js"></script>
-  <script src="musicxml.js?v=20270107"></script>
-  <script src="songs.js?v=20270107"></script>
-  <script src="falling-notes.js?v=20270107"></script>
-  <script src="fretted.js?v=20270107"></script>
-  <script src="app.js?v=20270107"></script>
+  <script src="musicxml.js?v=20270108"></script>
+  <script src="songs.js?v=20270108"></script>
+  <script src="falling-notes.js?v=20270108"></script>
+  <script src="fretted.js?v=20270108"></script>
+  <script src="app.js?v=20270108"></script>
 </body>
 </html>

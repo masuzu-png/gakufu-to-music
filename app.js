@@ -38,6 +38,7 @@ const els = {
   hintMode: document.getElementById("hint-mode"),
   arrangement: document.getElementById("arrangement"),
   ukeFrets: document.getElementById("uke-frets"),
+  sound: document.getElementById("sound"),
   seekTime: document.getElementById("seek-time"),
   fretboard: document.getElementById("fretboard"),
   keyboardCard: document.querySelector(".keyboard-card"),
@@ -61,14 +62,29 @@ let playQpm = 0; // 今鳴らしている速さ（1 分間の四分音符の数�
 let audioStarted = false; // 最初の待ち時間が終わって音が鳴り始めたか
 let tempoDebounce = 0;
 
+// 楽器の音色（General MIDI の番号）。楽器に合わせるときの音と、選べる音色（種類ごとに代表的なもの 1 つ）
+const SOUND_PROGRAM = { piano: 0, ukulele: 24, guitar: 25 }; // 0 = ピアノ、24 = ナイロン弦ギター（ウクレレの音色がないため）、25 = スチール弦ギター
+const SOUND_CHOICES = {
+  0: "ピアノ",
+  4: "エレクトリック・ピアノ（鍵盤）",
+  12: "マリンバ（木琴・鉄琴）",
+  27: "エレキギター（ギター）",
+  40: "バイオリン（弦楽器）",
+  73: "フルート（管楽器）",
+  77: "尺八（和楽器）",
+  80: "ピコピコ音（電子音）",
+  52: "合唱（歌声）",
+};
+
 // ---------- 設定（次に開いたときも使う） ----------
 // 保存する名前は、前の版で保存したものもそのまま読めるように変えない
-const STORAGE_KEYS = { instrument: "instrument", hintMode: "ukeHint2", repeat: "repeat", scoreHidden: "scoreHidden", arrangement: "ukeArrangement2", avDelay: "avDelay", ukeFrets: "ukeFrets" };
+const STORAGE_KEYS = { instrument: "instrument", hintMode: "ukeHint2", repeat: "repeat", scoreHidden: "scoreHidden", arrangement: "ukeArrangement2", avDelay: "avDelay", ukeFrets: "ukeFrets", sound: "sound" };
 const settings = {
   instrument: pick(localStorage.getItem(STORAGE_KEYS.instrument), ["piano", "ukulele", "guitar"], "piano"),
   hintMode: pick(localStorage.getItem(STORAGE_KEYS.hintMode), ["off", "ring", "shrink"], "shrink"), // 標準は「縮む輪でタイミングも」。保存名を変えて、前の選択に関係なく一度これから始める
   arrangement: pick(localStorage.getItem(STORAGE_KEYS.arrangement), ["chords", "solo"], "solo"), // ウクレレの弾き方（ソロ・アレンジが標準。保存名を変えて、前の選択に関係なく一度ソロから始める）
   ukeFrets: pick(localStorage.getItem(STORAGE_KEYS.ukeFrets), ["12", "15", "18"], "15"), // ウクレレのフレット数
+  sound: pick(localStorage.getItem(STORAGE_KEYS.sound), ["auto", ...Object.keys(SOUND_CHOICES)], "auto"), // 音色（auto＝楽器に合わせる）
   repeat: localStorage.getItem(STORAGE_KEYS.repeat) === "1",
   scoreHidden: localStorage.getItem(STORAGE_KEYS.scoreHidden) === "1", // 楽譜を隠して、ノーツと鍵盤（指板）を大きく出す
   avDelay: Math.max(-100, Math.min(400, Number(localStorage.getItem(STORAGE_KEYS.avDelay)) || 0)), // 音と映像のずれの手動調整（ミリ秒）
@@ -438,12 +454,11 @@ async function startPlayback(posMs, qpm, leadMs) {
 }
 
 // 作った音を 1 つだけ覚えておく。同じ曲・速さ・楽器なら作り直さない（リピートや再生し直しがすぐ始まる）
-const SOUND_PROGRAM = { piano: 0, ukulele: 24, guitar: 25 }; // 0 = ピアノ、24 = ナイロン弦ギター（ウクレレの音色がないため）、25 = スチール弦ギター
 let synthCache = null; // { key, synth }
 
 /** 速さ qpm の音を用意する。新しく作るときだけ onBuild を呼ぶ（「準備しています」の表示用） */
 async function getSynth(qpm, onBuild) {
-  const program = SOUND_PROGRAM[settings.instrument];
+  const program = settings.sound === "auto" ? SOUND_PROGRAM[settings.instrument] : Number(settings.sound);
   const key = `${tuneId}|${qpm}|${program}`;
   if (synthCache && synthCache.key === key) return synthCache.synth;
   if (onBuild) onBuild();
@@ -484,9 +499,9 @@ function createTimer(qpm) {
 
 // 再生を止めずに速さを変える。
 // 今の音を鳴らしたまま新しい速さの音を準備し、準備ができたら同じ位置から切り替える。
-async function changeTempoWhilePlaying() {
+async function changeTempoWhilePlaying(force = false, message = "速さを切り替えています…") {
   const newQpm = currentQpm();
-  if (!playing || newQpm === playQpm) return;
+  if (!playing || (!force && newQpm === playQpm)) return;
   if (!audioStarted) {
     // まだ鳴り始める前（最初の待ち時間）なら、新しい速さで始め直す
     stop();
@@ -496,10 +511,10 @@ async function changeTempoWhilePlaying() {
   const gen = ++generation;
   let newSynth;
   try {
-    newSynth = await getSynth(newQpm, () => setStatus("速さを切り替えています…"));
+    newSynth = await getSynth(newQpm, () => setStatus(message));
   } catch (err) {
     console.error(err);
-    setStatus("速さの切り替えに失敗しました");
+    setStatus(force ? "音色を読み込めませんでした（通信を確かめてください）" : "速さの切り替えに失敗しました");
     return;
   }
   if (gen !== generation || !playing) return; // 準備している間に、止められたり、さらに速さが変えられたりした
@@ -662,6 +677,12 @@ showAvDelay();
 els.hintMode.value = settings.hintMode;
 // ウクレレの弾き方（メロディ＋コード／ソロ・アレンジ）
 els.arrangement.value = settings.arrangement;
+// 音色（表示の楽器はそのままで、鳴らす音だけを変える）。再生中なら、今の位置のまま新しい音色に切り替える
+els.sound.value = settings.sound;
+els.sound.addEventListener("change", () => {
+  saveSetting("sound", els.sound.value);
+  if (playing) changeTempoWhilePlaying(true, "音色を読み込んでいます…");
+});
 // ウクレレのフレット数（12・15・18）。使えるいちばん高い音と、指板に出すフレットの数が変わる
 function applyUkeFrets() {
   const n = Number(settings.ukeFrets);
