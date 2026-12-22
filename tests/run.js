@@ -208,6 +208,11 @@ let BASE = "";
       });
       check("コード図の指：ウクレレ C=薬、G=人薬中、B♭=人のセーハ、ギター C・F も教本どおり",
         fing.C === "---薬" && fing.G === "-人薬中" && fing.Bb === "薬中人人" && fing.gC === "-薬中-人-" && fing.gF === "人薬小中人人", JSON.stringify(fing));
+      const gap = await page.evaluate(() => {
+        const F = ["人", "中", "薬", "小"];
+        return [[-1, -1, 10, 12], [-1, 1, 3, -1], [-1, 4, 1, -1], [-1, 0, 3, 5]].map((sh) => (chordFingering(sh) || []).map((f, i) => (sh[i] > 0 ? F[f] : "-")).join(""));
+      });
+      check("コード図の指：1 フレットごとに 1 本の指（間があいたら指もとばす）", gap.join(",") === "--人薬,-人薬-,-小人-,--人薬", gap.join(","));
       check("ウクレレ：メロディは 0〜12 フレット", f.melody.length > 0 && f.melody.every((n) => n.fret >= 0 && n.fret <= 12));
       const fourth = await page.evaluate(() => SONGS.map((song) => {
         const div = document.createElement("div");

@@ -998,6 +998,18 @@ function chordFingering(shape) {
     next = 1;
   }
   rest.sort((a, b) => a.f - b.f || a.s - b.s);
+  // 1 フレットごとに 1 本の指を受け持つ（1 と 3 フレットなら 人・薬。間があいたら指も 1 本とばす）
+  const spread = fingers.slice();
+  let ok = true;
+  let n = next;
+  for (const p of rest) {
+    const fi = Math.max(n, p.f - minF);
+    if (fi > 3) { ok = false; break; }
+    spread[p.s] = fi;
+    n = fi + 1;
+  }
+  if (ok) return spread;
+  // 指が足りないときは、低いフレットから順に詰めて割り当てる
   for (const p of rest) {
     if (next > 3) return null;
     fingers[p.s] = next++;
