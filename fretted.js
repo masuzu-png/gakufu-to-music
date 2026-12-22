@@ -857,6 +857,11 @@ class FrettedView {
         ctx.stroke();
       }
       // 節目の和音（ジャラーン）：鳴らす弦の範囲に、コードの色の縦の線を引く
+      // 弾くタイミングの線より左（指板の側）へははみ出さないように、右側だけに描く
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(hitX, top, W - hitX, bottom - top);
+      ctx.clip();
       for (const st of this.strums) {
         const x = tx(st.start);
         if (x < hitX - 2 || x > W) continue;
@@ -868,6 +873,7 @@ class FrettedView {
         roundRect(ctx, x - 3, yTop, 6, yBottom - yTop, 3);
         ctx.fill();
       }
+      ctx.restore();
     }
     ctx.fillStyle = "rgba(251, 211, 141, 0.95)";
     ctx.fillRect(hitX - 1, top - chordLaneH, 3, bottom - top + chordLaneH); // 弾くタイミングの線
