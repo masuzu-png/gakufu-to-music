@@ -206,13 +206,36 @@ let BASE = "";
         const name = (inst, n) => { const sh = chordShape(parseChordName(n), FRETTED[inst]); return (chordFingering(sh) || []).map((f, i) => (sh[i] > 0 ? F[f] : "-")).join(""); };
         return { C: name("ukulele", "C"), G: name("ukulele", "G"), Bb: name("ukulele", "Bb"), Dm: name("ukulele", "Dm"), gC: name("guitar", "C"), gF: name("guitar", "F"), gAm: name("guitar", "Am") };
       });
-      check("コード図の指：ウクレレ C=薬、G=人薬中、B♭=人のセーハ、Dm=薬中人、ギター C・F・Am も教本どおり",
-        fing.C === "---薬" && fing.G === "-人薬中" && fing.Bb === "薬中人人" && fing.Dm === "薬中人-" && fing.gAm === "--中薬人-" && fing.gC === "-薬中-人-" && fing.gF === "人薬小中人人", JSON.stringify(fing));
+      check("コード図の指：ウクレレ C=薬、G=中薬人、B♭=人のセーハ、Dm=薬中人、ギター C・F・Am も教本どおり",
+        fing.C === "---薬" && fing.G === "-中薬人" && fing.Bb === "薬中人人" && fing.Dm === "薬中人-" && fing.gAm === "--中薬人-" && fing.gC === "-薬中-人-" && fing.gF === "人薬小中人人", JSON.stringify(fing));
       const gap = await page.evaluate(() => {
         const F = ["人", "中", "薬", "小"];
         return [[-1, -1, 10, 12], [-1, 1, 3, -1], [-1, 4, 1, -1], [-1, 0, 3, 5]].map((sh) => (chordFingering(sh) || []).map((f, i) => (sh[i] > 0 ? F[f] : "-")).join(""));
       });
-      check("コード図の指：1 フレットごとに 1 本の指（間があいたら指もとばす）", gap.join(",") === "--人薬,-人薬-,-小人-,--人薬", gap.join(","));
+      check("コード図の指：1 フレットごとに 1 本の指（間があいたら指もとばす）", gap.join(",") === "--人薬,-人薬-,-薬人-,--人薬", gap.join(","));
+      // ウクレレの指の 4 つの決まり（全サンプル曲のコードと、ソロ・アレンジの和音すべて）
+      const fingerRules = async () => page.evaluate(() => {
+        const bad = [];
+        const checkShape = (label, sh) => {
+          const fg = chordFingering(sh);
+          const p = sh.map((f, s) => ({ f, s, g: fg && fg[s] })).filter((x) => x.f > 0);
+          if (!p.length) return;
+          if (!fg) { bad.push(label + " 押さえられない " + sh.join("")); return; }
+          if (Math.max(...p.map((x) => x.f)) - Math.min(...p.map((x) => x.f)) > 3) bad.push(label + " 幅が広すぎる " + sh.join(""));
+          for (const a of p) for (const b of p) {
+            if (a.f < b.f && a.g >= b.g) bad.push(label + " 並び順 " + sh.join("") + " " + fg.join(""));
+            if (a.f === b.f && a.g !== b.g && a.s > b.s && a.g > b.g) bad.push(label + " 交差 " + sh.join("") + " " + fg.join(""));
+          }
+        };
+        for (const n of ["C", "G", "F", "Am", "Dm", "Em", "G7", "C7", "A7", "D7", "E7", "Am7", "Dm7", "Em7", "A", "D", "Bb", "Gm", "Bm", "F#m", "Cm"]) {
+          const sh = chordShape(parseChordName(n), FRETTED.ukulele);
+          checkShape(n, sh);
+          if (["C", "G", "F", "Am", "Dm", "Em", "G7", "C7", "A7", "Am7", "Em7"].includes(n) && chordFingering(sh).includes(3)) bad.push(n + " 小指を使っている");
+        }
+        for (const st of fretView.strums || []) checkShape("ソロ " + st.chord.name, st.frets.map((f) => Math.max(f, 0)));
+        return bad;
+      });
+      check("ウクレレの指：並び順・交差なし・幅 4 フレットまで・基本コードは小指なし", (await fingerRules()).length === 0, (await fingerRules()).slice(0, 5).join(" / "));
       check("ウクレレ：メロディは 0〜12 フレット", f.melody.length > 0 && f.melody.every((n) => n.fret >= 0 && n.fret <= 12));
       const fourth = await page.evaluate(() => SONGS.map((song) => {
         const div = document.createElement("div");
@@ -289,6 +312,14 @@ let BASE = "";
         });
         check(`ソロ・アレンジ「${song}」：節目の和音がある`, r.solo && r.strums >= 4, `${r.strums} か所`);
         check(`ソロ・アレンジ「${song}」：和音は指を広げすぎず・間の弦を休ませず・全部のセーハなし・メロディが一番上`, r.problems.length === 0, r.problems.join(" "));
+        const soloBad = await page.evaluate(() => (fretView.strums || []).filter((st) => {
+          const sh = st.frets.map((f) => Math.max(f, 0));
+          const fg = chordFingering(sh);
+          if (!fg) return true;
+          const p = sh.map((f, s) => ({ f, s, g: fg[s] })).filter((x) => x.f > 0);
+          return p.some((a) => p.some((b) => (a.f < b.f && a.g >= b.g) || (a.f === b.f && a.g !== b.g && a.s > b.s && a.g > b.g)));
+        }).map((st) => st.frets.join(",")));
+        check(`ソロ・アレンジ「${song}」：和音の指が並び順どおり・交差なし`, soloBad.length === 0, soloBad.join(" "));
         check(`ソロ・アレンジ「${song}」：4弦はなるべく使わない`, r.fourth <= 1, `4弦を使う所 ${r.fourth} か所`);
         check(`ソロ・アレンジ「${song}」：メロディはおもに 1弦・2弦、5 フレットより上も使う`, r.topStrings >= 0.8 && r.maxFret >= 5, `1・2弦 ${Math.round(r.topStrings * 100)}%、最高 ${r.maxFret} フレット、スライド ${r.slides} か所`);
       }

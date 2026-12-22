@@ -433,8 +433,11 @@ function soloVoicing(chord, melody, hand, inst) {
     const firstPlayed = frets.findIndex((f) => f >= 0);
     if (frets.slice(firstPlayed, topString).some((f) => f < 0)) return;
     if (fingers > 4) return;
+    const fingering = chordFingering(frets.map((f) => Math.max(f, 0)));
+    if (!fingering) return; // 人間の手で押さえられない形は使わない
     const pcs = played.map((x) => (inst.strings[x.s].midi + x.f) % 12);
     let score = 0;
+    if (fingering.includes(3)) score += 1.5; // 小指を使う形はなるべく避ける
     if (!pcs.includes(tones[0])) score += 3; // ルート（根音）がない
     if (!pcs.includes(tones[1])) score += 2; // 3 度の音がない
     for (const t of tones.slice(2)) if (!pcs.includes(t)) score += 0.5;
@@ -976,14 +979,24 @@ const FINGER_NAMES = ["人", "中", "薬", "小"]; // 人差し指・中指・�
  * - 残りは、フレットの低い順（同じフレットなら低い弦から）に、人差し指・中指・薬指・小指と割り当てる
  */
 function chordFingering(shape) {
+  // 押さえる指を決める（0=人 1=中 2=薬 3=小、-1=押さえない）。決まり：
+  //  1. ヘッドに近いフレットから、人 → 中 → 薬 → 小 の順に並べる（逆向きにしない）
+  //  2. 同じフレットで 2 本以上の指を使うときは、指を交差させない
+  //     （ウクレレは画面の上の弦＝1弦側から人・中…。ギターは教本どおり 6弦側から）
+  //  3. 1 つのコードの幅は 4 フレットまで（それより広い形は押さえられないので null）
+  //  4. 小指はなるべく使わない（3 本で押さえられるときは 人・中・薬 だけにする）
+  const uke = shape.length === 4;
   const fingers = shape.map(() => -1);
   const pressed = shape.map((f, s) => ({ f, s })).filter((p) => p.f > 0);
   if (!pressed.length) return fingers;
+  const minF = Math.min(...pressed.map((p) => p.f));
+  const maxF = Math.max(...pressed.map((p) => p.f));
+  if (maxF - minF > 3) return null;
   if (pressed.length === 1) {
-    fingers[pressed[0].s] = Math.min(3, pressed[0].f <= 4 ? pressed[0].f - 1 : 0);
+    const f = pressed[0].f;
+    fingers[pressed[0].s] = Math.min(uke ? 2 : 3, f <= 4 ? f - 1 : 0);
     return fingers;
   }
-  const minF = Math.min(...pressed.map((p) => p.f));
   const atMin = pressed.filter((p) => p.f === minF);
   let next = 0;
   let rest = pressed;
@@ -997,37 +1010,31 @@ function chordFingering(shape) {
     rest = pressed.filter((p) => p.f > minF);
     next = 1;
   }
-  rest.sort((a, b) => a.f - b.f || a.s - b.s);
-  // ウクレレでは、同じフレットに 2 つ以上あるとき、低いフレットで押さえた指の弦に近い弦から順に指を置く
-  // （Dm 2210 は 2弦の人差し指の隣の 3弦に中指、4弦に薬指。指が交差しない押さえ方）
-  if (shape.length === 4) {
-    const placed = pressed.filter((p) => p.f === minF && fingers[p.s] === 0).map((p) => p.s);
-    let lastStr = placed.length ? placed[0] : null;
-    const ordered = [];
-    for (const f of [...new Set(rest.map((p) => p.f))]) {
-      const group = rest.filter((p) => p.f === f);
-      if (lastStr !== null) group.sort((a, b) => Math.abs(a.s - lastStr) - Math.abs(b.s - lastStr) || a.s - b.s);
-      ordered.push(...group);
-      lastStr = group[group.length - 1].s;
-    }
-    rest = ordered;
-  }
+  // フレットの低い順。同じフレットは、ウクレレは 1弦側（画面の上）から、ギターは 6弦側から
+  rest.sort((a, b) => a.f - b.f || (uke ? b.s - a.s : a.s - b.s));
   // 1 フレットごとに 1 本の指を受け持つ（1 と 3 フレットなら 人・薬。間があいたら指も 1 本とばす）
-  const spread = fingers.slice();
-  let ok = true;
+  let spread = rest.map(() => 0);
   let n = next;
-  for (const p of rest) {
-    const fi = Math.max(n, p.f - minF);
-    if (fi > 3) { ok = false; break; }
-    spread[p.s] = fi;
-    n = fi + 1;
+  for (let k = 0; k < rest.length; k++) {
+    spread[k] = Math.max(n, rest[k].f - minF);
+    n = spread[k] + 1;
   }
-  if (ok) return spread;
-  // 指が足りないときは、低いフレットから順に詰めて割り当てる
-  for (const p of rest) {
-    if (next > 3) return null;
-    fingers[p.s] = next++;
+  if (spread.length && spread[spread.length - 1] > 3) spread = null; // 指が足りない
+  // 小指を使う形で、3 本で足りるなら、奥の指から順に薬指以下へ詰める（並び順は変えない）
+  if (spread && spread.includes(3) && next + rest.length <= 3) {
+    let limit = 2;
+    for (let k = rest.length - 1; k >= 0; k--) {
+      spread[k] = Math.min(spread[k], limit);
+      limit = spread[k] - 1;
+    }
+    if (spread[0] < next) spread = null;
   }
+  if (!spread) {
+    // 詰めて割り当てる
+    if (next + rest.length > 4) return null;
+    spread = rest.map((_, k) => next + k);
+  }
+  rest.forEach((p, k) => { fingers[p.s] = spread[k]; });
   return fingers;
 }
 
