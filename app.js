@@ -604,12 +604,12 @@ SONGS.forEach((song, i) => {
 els.songSelect.addEventListener("change", () => loadAbc(SONGS[els.songSelect.value].abc));
 els.play.addEventListener("click", togglePlay);
 els.stop.addEventListener("click", stop);
-// 速さ：－ ＋ で 5% ずつ（25%〜150%）。数字を押すと 100% に戻る
+// 速さ：25%〜300%。150% までは － ＋ で 5% ずつ、150% より上は 10% ずつ。数字を押すと 100% に戻る
 function setTempo(percent) {
-  tempoPercent = Math.max(25, Math.min(150, percent));
+  tempoPercent = Math.max(25, Math.min(300, percent));
   els.tempoValue.textContent = `${tempoPercent}%`;
   els.slower.disabled = tempoPercent <= 25;
-  els.faster.disabled = tempoPercent >= 150;
+  els.faster.disabled = tempoPercent >= 300;
   if (playing) {
     // 続けて押している間は待ち、押し終わってから 0.4 秒後に切り替える
     clearTimeout(tempoDebounce);
@@ -618,8 +618,8 @@ function setTempo(percent) {
     prepareRoll();
   }
 }
-els.slower.addEventListener("click", () => setTempo(tempoPercent - 5));
-els.faster.addEventListener("click", () => setTempo(tempoPercent + 5));
+els.slower.addEventListener("click", () => setTempo(tempoPercent - (tempoPercent > 150 ? 10 : 5)));
+els.faster.addEventListener("click", () => setTempo(tempoPercent + (tempoPercent >= 150 ? 10 : 5)));
 els.tempoValue.addEventListener("click", () => setTempo(100));
 
 // 楽譜の表示・非表示（隠すと、ノーツと鍵盤・指板を大きく出す）。次回も覚えている

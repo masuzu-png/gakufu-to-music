@@ -156,8 +156,15 @@ let BASE = "";
 
       // リピート：短い曲を速く再生して、最後まで行ったら最初からもう一度鳴るか
       await page.selectOption("#song-select", "2");
-      for (let i = 0; i < 10; i++) await page.click("#faster-btn"); // 150% まで（それ以上は押せない）
-      check("速さ：150% で止まる", (await page.textContent("#tempo-value")) === "150%" && (await page.isDisabled("#faster-btn")));
+      for (let i = 0; i < 10; i++) await page.click("#faster-btn"); // 150% までは 5% ずつ
+      const at150 = await page.textContent("#tempo-value");
+      await page.click("#faster-btn");
+      const at160 = await page.textContent("#tempo-value"); // 150% より上は 10% ずつ
+      for (let i = 0; i < 14; i++) await page.click("#faster-btn"); // 300% まで（それ以上は押せない）
+      check("速さ：150% までは 5%、その上は 10% ずつで、300% で止まる", at150 === "150%" && at160 === "160%" && (await page.textContent("#tempo-value")) === "300%" && (await page.isDisabled("#faster-btn")), `${at150} → ${at160} → ${await page.textContent("#tempo-value")}`);
+      await page.click("#slower-btn");
+      check("速さ：300% から － で 290%", (await page.textContent("#tempo-value")) === "290%");
+      for (let i = 0; i < 14; i++) await page.click("#slower-btn"); // 150% に戻す（このあとのリピートの確認は 150% で行う）
       await page.click("#repeat-btn");
       check("リピート：ボタンがオンになる", (await page.getAttribute("#repeat-btn", "aria-pressed")) === "true");
       const len = await page.evaluate(() => tuneLengthMs(currentQpm()));
