@@ -265,7 +265,8 @@ let BASE = "";
 
       // 予告の設定と、楽器の設定が次回も残るか
       await page.click("#settings-more summary"); // 「表示の設定」を開く
-      await page.selectOption("#hint-mode", "shrink");
+      check("予告：最初は「縮む輪でタイミングも」", (await page.inputValue("#hint-mode")) === "shrink");
+      await page.selectOption("#hint-mode", "ring");
       await page.click("#play-btn");
       await wait(page, 2600);
       check("ギター：再生できる", (await state(page)).audioStarted);
@@ -274,7 +275,7 @@ let BASE = "";
       await page.reload();
       await page.waitForSelector("#score svg", { state: "attached" });
       check("音と映像のずれ調整が次回も残り、映像の遅らせに使われる", (await page.inputValue("#av-delay")) === "120" && (await page.evaluate(() => visualDelayMs() - deviceAudioLatencyMs())) === 120 && (await page.textContent("#av-delay-value")) === "+120ms");
-      check("設定が次回も残る（楽器・予告）", (await page.inputValue("#instrument")) === "guitar" && (await page.inputValue("#hint-mode")) === "shrink");
+      check("設定が次回も残る（楽器・予告）", (await page.inputValue("#instrument")) === "guitar" && (await page.inputValue("#hint-mode")) === "ring");
       await page.selectOption("#instrument", "piano");
       check("ピアノに戻すと鍵盤が出る", await page.$eval("#keyboard-scroll", (el) => el.offsetHeight > 0));
       check("ページのエラーなし（ウクレレ・ギター）", page.errors.length === 0, page.errors.join(" | "));
@@ -373,7 +374,7 @@ let BASE = "";
 
     // ---------- 4. 前の版で保存した設定を読めるか ----------
     {
-      const page = await openPage(browser, { width: 412, height: 900 }, { storage: { instrument: "ukulele", ukeHint: "ring", repeat: "1" } });
+      const page = await openPage(browser, { width: 412, height: 900 }, { storage: { instrument: "ukulele", ukeHint2: "ring", repeat: "1" } });
       const ok = (await page.inputValue("#instrument")) === "ukulele" && (await page.inputValue("#hint-mode")) === "ring" && (await page.getAttribute("#repeat-btn", "aria-pressed")) === "true";
       check("前の版で保存した設定をそのまま読める", ok);
       await page.close();

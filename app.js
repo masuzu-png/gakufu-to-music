@@ -63,10 +63,10 @@ let tempoDebounce = 0;
 
 // ---------- 設定（次に開いたときも使う） ----------
 // 保存する名前は、前の版で保存したものもそのまま読めるように変えない
-const STORAGE_KEYS = { instrument: "instrument", hintMode: "ukeHint", repeat: "repeat", scoreHidden: "scoreHidden", arrangement: "ukeArrangement2", avDelay: "avDelay", ukeFrets: "ukeFrets" };
+const STORAGE_KEYS = { instrument: "instrument", hintMode: "ukeHint2", repeat: "repeat", scoreHidden: "scoreHidden", arrangement: "ukeArrangement2", avDelay: "avDelay", ukeFrets: "ukeFrets" };
 const settings = {
   instrument: pick(localStorage.getItem(STORAGE_KEYS.instrument), ["piano", "ukulele", "guitar"], "piano"),
-  hintMode: pick(localStorage.getItem(STORAGE_KEYS.hintMode), ["off", "ring", "shrink"], "off"),
+  hintMode: pick(localStorage.getItem(STORAGE_KEYS.hintMode), ["off", "ring", "shrink"], "shrink"), // 標準は「縮む輪でタイミングも」。保存名を変えて、前の選択に関係なく一度これから始める
   arrangement: pick(localStorage.getItem(STORAGE_KEYS.arrangement), ["chords", "solo"], "solo"), // ウクレレの弾き方（ソロ・アレンジが標準。保存名を変えて、前の選択に関係なく一度ソロから始める）
   ukeFrets: pick(localStorage.getItem(STORAGE_KEYS.ukeFrets), ["12", "15", "18"], "15"), // ウクレレのフレット数
   repeat: localStorage.getItem(STORAGE_KEYS.repeat) === "1",
