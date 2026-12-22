@@ -88,8 +88,8 @@ const UKE_SHAPES = {
 
 // 弦楽器ごとの設定。shift はメロディの高さの調整（ギターは楽譜より 1 オクターブ低く弾く楽器なので -12）
 const FRETTED = {
-  ukulele: { id: "ukulele", strings: UKE_STRINGS, shapes: UKE_SHAPES, findShape: findUkuleleShape, lowest: 60, highest: 81, shift: 0, melodyStringCost: [5, 0, 0, 0] }, // メロディは 4弦（ソ）をなるべく使わない
-  guitar: { id: "guitar", strings: GUITAR_STRINGS, shapes: GUITAR_SHAPES, findShape: findGuitarShape, lowest: 40, highest: 76, shift: -12 },
+  ukulele: { id: "ukulele", strings: UKE_STRINGS, shapes: UKE_SHAPES, findShape: findUkuleleShape, lowest: 60, highest: 84, frets: 15, shift: 0, melodyStringCost: [5, 0, 0, 0] }, // frets：使えるフレット数（設定で 12・15・18。highest は 1弦の最後のフレット） // メロディは 4弦（ソ）をなるべく使わない
+  guitar: { id: "guitar", strings: GUITAR_STRINGS, shapes: GUITAR_SHAPES, findShape: findGuitarShape, lowest: 40, highest: 76, frets: 12, shift: -12 },
 };
 
 /** "F#m7"、"Bbmaj7"、"C/G" などを { root: 0〜11, quality } に分ける。読めなければ null */
@@ -289,7 +289,7 @@ function frettedMelody(trackNotes, inst) {
       inst.strings.forEach((s, i) => {
         const fret = p - s.midi;
         const cost = fret + ((inst.melodyStringCost && inst.melodyStringCost[i]) || 0);
-        if (fret >= 0 && fret <= 12 && (!best || cost < best.cost)) best = { string: i, fret, cost };
+        if (fret >= 0 && fret <= inst.frets && (!best || cost < best.cost)) best = { string: i, fret, cost };
       });
       return { ...n, pitch: p, string: best.string, fret: best.fret };
     });
@@ -302,7 +302,6 @@ function frettedMelody(trackNotes, inst) {
 // ・それ以外：メロディだけを単音で弾く
 // ・セーハ（3 本以上を 1 本の指で押さえる形）はなるべく選ばない
 
-const SOLO_MAX_FRET = 12;
 const SOLO_SPAN = 3; // 和音で指を広げてよい幅（フレット数）
 // メロディを弾く弦の好み（小さいほど良い）。ウクレレの並び：0 = 4弦（ソ）、1 = 3弦（ド）、2 = 2弦（ミ）、3 = 1弦（ラ）
 // 4弦はなるべく使わない（詳しい人の意見）
@@ -311,7 +310,7 @@ const SOLO_FOURTH_STRING_COST = 2; // 和音で 4弦を鳴らすときの減点�
 
 /** メロディ全体を、ウクレレの 1弦・2弦で弾きやすい高さにそろえる（曲の形が崩れないよう、全体を同じだけオクターブ移動する） */
 function soloMelodyPitches(notes, inst) {
-  const top = inst.strings[inst.strings.length - 1].midi + SOLO_MAX_FRET; // 1弦 12 フレット
+  const top = inst.strings[inst.strings.length - 1].midi + inst.frets; // 1弦の最後のフレット
   const second = inst.strings[inst.strings.length - 2].midi; // 2弦の開放
   let bestShift = 0;
   let bestScore = -Infinity;
@@ -337,7 +336,7 @@ function soloPositions(notes, inst, strumTimes) {
     const list = [];
     inst.strings.forEach((st, s) => {
       const fret = n.pitch - st.midi;
-      if (fret < 0 || fret > SOLO_MAX_FRET) return;
+      if (fret < 0 || fret > inst.frets) return;
       let cost = SOLO_STRING_COST[s] ?? 0;
       if (fret >= 10) cost += 0.3;
       // 和音を弾くところでは、メロディを上の弦（1弦・2弦）に置いて、下の弦で和音を鳴らせるようにする
@@ -394,7 +393,7 @@ function soloVoicing(chord, melody, hand, inst) {
   const topString = melody ? melody.string : n; // この弦より下（4弦側）で和音を作る
   const center = melody ? melody.fret : hand;
   const lo = Math.max(1, center - SOLO_SPAN);
-  const hi = Math.min(SOLO_MAX_FRET, center + SOLO_SPAN);
+  const hi = Math.min(inst.frets, center + SOLO_SPAN);
   const options = (s) => {
     const list = [-1, 0];
     for (let f = lo; f <= hi; f++) list.push(f);
@@ -601,7 +600,7 @@ class FrettedView {
     }
     const shapeFrets = this.isSolo() ? this.strums.flatMap((st) => st.frets) : this.chords.flatMap((c) => this.shape(c.chord));
     const frets = this.melody.map((n) => n.fret).concat(shapeFrets);
-    this.maxFret = Math.min(12, Math.max(5, ...frets));
+    this.maxFret = Math.min(this.inst.frets, Math.max(5, ...frets));
   }
 
   /** ソロ・アレンジ：時刻 now に鳴っている和音と、次の和音 */

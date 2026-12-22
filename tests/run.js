@@ -236,7 +236,18 @@ let BASE = "";
         return bad;
       });
       check("ウクレレの指：並び順・交差なし・幅 4 フレットまで・基本コードは小指なし", (await fingerRules()).length === 0, (await fingerRules()).slice(0, 5).join(" / "));
-      check("ウクレレ：メロディは 0〜12 フレット", f.melody.length > 0 && f.melody.every((n) => n.fret >= 0 && n.fret <= 12));
+      check("ウクレレ：メロディは 0〜15 フレット（標準は 15 フレット）", f.melody.length > 0 && f.melody.every((n) => n.fret >= 0 && n.fret <= 15));
+      // フレット数の設定：12 にすると、全曲のメロディが 12 フレットまでに収まる。15 に戻す
+      const fretLimit = async (n) => {
+        await page.evaluate((v) => { const e = document.getElementById("uke-frets"); e.value = v; e.dispatchEvent(new Event("change")); }, n);
+        return page.evaluate(() => Math.max(...SONGS.map((song) => {
+          const notes = ABCJS.renderAbc(document.createElement("div"), song.abc)[0].setUpAudio({ chordsOff: true }).tracks[0].filter((e) => e.cmd === "note");
+          return Math.max(...frettedMelody(notes, FRETTED.ukulele).map((x) => x.fret));
+        })));
+      };
+      const f12 = await fretLimit("12");
+      const f15 = await fretLimit("15");
+      check("ウクレレのフレット数：12 なら 12 まで、15 なら 15 まで", f12 <= 12 && f15 <= 15 && f15 > 12, `12→最高 ${f12}、15→最高 ${f15}`);
       const fourth = await page.evaluate(() => SONGS.map((song) => {
         const div = document.createElement("div");
         const notes = ABCJS.renderAbc(div, song.abc)[0].setUpAudio({ chordsOff: true }).tracks[0].filter((e) => e.cmd === "note");

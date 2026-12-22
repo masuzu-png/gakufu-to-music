@@ -37,6 +37,7 @@ const els = {
   seek: document.getElementById("seek"),
   hintMode: document.getElementById("hint-mode"),
   arrangement: document.getElementById("arrangement"),
+  ukeFrets: document.getElementById("uke-frets"),
   seekTime: document.getElementById("seek-time"),
   fretboard: document.getElementById("fretboard"),
   keyboardCard: document.querySelector(".keyboard-card"),
@@ -62,11 +63,12 @@ let tempoDebounce = 0;
 
 // ---------- 設定（次に開いたときも使う） ----------
 // 保存する名前は、前の版で保存したものもそのまま読めるように変えない
-const STORAGE_KEYS = { instrument: "instrument", hintMode: "ukeHint", repeat: "repeat", scoreHidden: "scoreHidden", arrangement: "ukeArrangement2", avDelay: "avDelay" };
+const STORAGE_KEYS = { instrument: "instrument", hintMode: "ukeHint", repeat: "repeat", scoreHidden: "scoreHidden", arrangement: "ukeArrangement2", avDelay: "avDelay", ukeFrets: "ukeFrets" };
 const settings = {
   instrument: pick(localStorage.getItem(STORAGE_KEYS.instrument), ["piano", "ukulele", "guitar"], "piano"),
   hintMode: pick(localStorage.getItem(STORAGE_KEYS.hintMode), ["off", "ring", "shrink"], "off"),
   arrangement: pick(localStorage.getItem(STORAGE_KEYS.arrangement), ["chords", "solo"], "solo"), // ウクレレの弾き方（ソロ・アレンジが標準。保存名を変えて、前の選択に関係なく一度ソロから始める）
+  ukeFrets: pick(localStorage.getItem(STORAGE_KEYS.ukeFrets), ["12", "15", "18"], "15"), // ウクレレのフレット数
   repeat: localStorage.getItem(STORAGE_KEYS.repeat) === "1",
   scoreHidden: localStorage.getItem(STORAGE_KEYS.scoreHidden) === "1", // 楽譜を隠して、ノーツと鍵盤（指板）を大きく出す
   avDelay: Math.max(-100, Math.min(400, Number(localStorage.getItem(STORAGE_KEYS.avDelay)) || 0)), // 音と映像のずれの手動調整（ミリ秒）
@@ -660,6 +662,20 @@ showAvDelay();
 els.hintMode.value = settings.hintMode;
 // ウクレレの弾き方（メロディ＋コード／ソロ・アレンジ）
 els.arrangement.value = settings.arrangement;
+// ウクレレのフレット数（12・15・18）。使えるいちばん高い音と、指板に出すフレットの数が変わる
+function applyUkeFrets() {
+  const n = Number(settings.ukeFrets);
+  FRETTED.ukulele.frets = n;
+  FRETTED.ukulele.highest = FRETTED.ukulele.strings[FRETTED.ukulele.strings.length - 1].midi + n;
+}
+applyUkeFrets();
+els.ukeFrets.value = settings.ukeFrets;
+els.ukeFrets.addEventListener("change", () => {
+  saveSetting("ukeFrets", els.ukeFrets.value);
+  applyUkeFrets();
+  if (playing) setTunes(playQpm);
+  else prepareRoll();
+});
 els.arrangement.addEventListener("change", () => {
   saveSetting("arrangement", els.arrangement.value);
   fretView.arrangement = settings.arrangement;
