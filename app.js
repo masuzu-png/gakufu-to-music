@@ -33,6 +33,8 @@ const els = {
   keyWidthValue: document.getElementById("key-width-value"),
   fit: document.getElementById("fit-btn"),
   repeat: document.getElementById("repeat-btn"),
+  loop: document.getElementById("loop-btn"),
+  loopLabel: document.getElementById("loop-label"),
   instrument: document.getElementById("instrument"),
   seek: document.getElementById("seek"),
   hintMode: document.getElementById("hint-mode"),
@@ -130,6 +132,7 @@ function loadAbc(abc) {
   });
   visualObj = result[0];
   tuneId++;
+  clearLoop();
   if (!visualObj || !visualObj.lines.length) {
     setStatus("楽譜を読み込めませんでした。書き方を確認してください。");
     buildKeyboard(48, 84);
@@ -336,11 +339,95 @@ function clearLights() {
 
 // 毎フレーム：ノーツを落とし、鍵盤を光らせる
 function animate() {
+  if (loopReached()) return;
   const now = performance.now() - startAt - visualDelayMs(); // 音が出るまでの遅れの分だけ映像を遅らせる
   drawFrame(now);
   if (!seeking) updateSeekBar(now, playQpm);
   frameId = requestAnimationFrame(animate);
 }
+
+// ---------- 区間リピート ----------
+// 🔂 を 1 回目に押した小節が始め、2 回目に押した小節が終わり。3 回目で解除。
+// 区間は曲の長さに対する割合で覚えるので、速さを変えても同じ小節をくり返す
+let loop = null; // { a, b, from, to }：a・b は割合（0〜1）、from・to は小節の番号（1 から）
+let loopStartMeasure = -1; // 始めだけ決めたときの小節（0 から）。決めていなければ -1
+
+/** 小節の区切りの時刻（ミリ秒、速さ qpm のとき）。最後は曲の終わり */
+function measureBounds(qpm) {
+  const total = tuneLengthMs(qpm);
+  const starts = [...new Set(tuneData(qpm).timing.filter((e) => e.measureStart).map((e) => e.milliseconds))].filter((ms) => ms < total);
+  if (!starts.length || starts[0] > 1) starts.unshift(0);
+  starts.push(total);
+  return starts;
+}
+
+/** 今見えている位置（ミリ秒、速さ qpm のとき） */
+function visiblePosMs(qpm) {
+  if (playing) return (Math.max(0, performance.now() - startAt - visualDelayMs()) * playQpm) / qpm;
+  if (paused) return (pausedMs * pausedQpm) / qpm;
+  return 0;
+}
+
+function measureIndexAt(bounds, posMs) {
+  let i = 0;
+  while (i < bounds.length - 2 && posMs >= bounds[i + 1]) i++;
+  return i;
+}
+
+function showLoop() {
+  const on = !!loop || loopStartMeasure >= 0;
+  els.loop.setAttribute("aria-pressed", String(on));
+  els.loop.classList.toggle("on", on);
+  els.loopLabel.textContent = loop ? ` ${loop.from}〜${loop.to}小節 ✕` : loopStartMeasure >= 0 ? ` ${loopStartMeasure + 1}〜？` : " 区間";
+}
+
+function clearLoop() {
+  loop = null;
+  loopStartMeasure = -1;
+  if (els.loop) showLoop();
+}
+
+/** 再生中に区間の終わりまで来たら、区間の始めから続ける。戻したら true */
+function loopReached() {
+  if (!loop || !playing || !audioStarted) return false;
+  const total = tuneLengthMs(playQpm);
+  if (performance.now() - startAt < loop.b * total) return false;
+  startPlayback(loop.a * total, playQpm, RESUME_LEAD_MS);
+  return true;
+}
+
+els.loop.addEventListener("click", () => {
+  if (!visualObj) return;
+  if (loop) {
+    clearLoop();
+    setStatus("区間リピートを解除しました");
+    return;
+  }
+  const qpm = playing ? playQpm : currentQpm();
+  const bounds = measureBounds(qpm);
+  const total = bounds[bounds.length - 1] || 1;
+  const i = measureIndexAt(bounds, visiblePosMs(qpm));
+  if (loopStartMeasure < 0) {
+    loopStartMeasure = i;
+    showLoop();
+    setStatus(`区間の始め：${i + 1} 小節目。終わりにしたい小節で、もう一度 🔂 を押してください`);
+    return;
+  }
+  const from = Math.min(loopStartMeasure, i);
+  const to = Math.max(loopStartMeasure, i);
+  loopStartMeasure = -1;
+  loop = { a: bounds[from] / total, b: bounds[to + 1] / total, from: from + 1, to: to + 1 };
+  showLoop();
+  setStatus(`${loop.from}〜${loop.to} 小節をくり返します（もう一度 🔂 で解除）`);
+  if (playing) {
+    const pos = performance.now() - startAt;
+    if (pos < bounds[from] || pos >= bounds[to + 1]) startPlayback(bounds[from], qpm, RESUME_LEAD_MS);
+  } else {
+    seekTo(loop.a); // 止まっているときは、区間の始めで待つ
+    setStatus(`${loop.from}〜${loop.to} 小節をくり返します。▶ で再生（もう一度 🔂 で解除）`);
+  }
+});
+showLoop();
 
 // ---------- 再生位置のバー（シークバー） ----------
 
@@ -409,7 +496,13 @@ function play() {
   }
   showPracticeArea();
   const qpm = currentQpm();
-  if (paused) {
+  if (loop) {
+    // 区間リピート中：一時停止した位置が区間の中ならそこから、そうでなければ区間の始めから
+    const total = tuneLengthMs(qpm);
+    const pos = paused ? (pausedMs * pausedQpm) / qpm : -1;
+    const inside = pos >= loop.a * total && pos < loop.b * total;
+    startPlayback(inside ? pos : loop.a * total, qpm, paused ? RESUME_LEAD_MS : LEAD_IN_MS);
+  } else if (paused) {
     // 一時停止中に速さを変えたときは、位置を新しい速さに直す
     startPlayback((pausedMs * pausedQpm) / qpm, qpm, RESUME_LEAD_MS);
   } else {
@@ -481,6 +574,11 @@ function createTimer(qpm) {
     eventCallback: (ev) => {
       if (!ev) {
         // 曲の終わり。リピートがオンなら、最初からもう一度
+        if (loop) {
+          // 区間が曲の終わりまでのときは、区間の始めに戻る
+          startPlayback(loop.a * tuneLengthMs(playQpm), playQpm, RESUME_LEAD_MS);
+          return;
+        }
         stop();
         if (settings.repeat) play();
         else setStatus("おしまい");

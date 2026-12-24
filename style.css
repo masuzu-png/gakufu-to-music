@@ -116,13 +116,15 @@ button:disabled { background: #a0aec0; }
 .tempo-ctl .kb-toolbar-label { margin-right: 4px; }
 .kb-toolbar .tempo-value { min-width: 52px; padding: 4px 2px; background: #fff; color: var(--text); border: 1px solid #cbd5e0; font-variant-numeric: tabular-nums; }
 /* オン・オフのボタン（リピート・楽譜）：オンのときは塗りつぶし */
-#repeat-btn, #score-btn { padding: 4px 8px; }
-#repeat-btn[aria-pressed="true"], #score-btn[aria-pressed="true"] { background: var(--accent); color: #fff; }
+#repeat-btn, #score-btn, #loop-btn { padding: 4px 8px; }
+#repeat-btn[aria-pressed="true"], #score-btn[aria-pressed="true"], #loop-btn[aria-pressed="true"] { background: var(--accent); color: #fff; }
 /* 再生位置のバー（シークバー）：残りの幅いっぱいに広げる */
 #seek { flex: 1; min-width: 70px; margin: 0 4px; }
 .seek-time { font-size: 0.8rem; color: #4a5568; min-width: 5.5em; text-align: right; font-variant-numeric: tabular-nums; }
 @media (max-width: 599px) {
   .kb-toolbar-label { display: none !important; }
+  /* 区間リピート中は、何小節かをボタンに小さく出す */
+  #loop-btn.on #loop-label { display: inline !important; font-size: 0.72rem; }
   .seek-time { min-width: 2.6em; }
   /* スマホの縦画面では、再生位置のバーを 2 段目に広く出す */
   .kb-toolbar { flex-wrap: wrap; row-gap: 4px; }

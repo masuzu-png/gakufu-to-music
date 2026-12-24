@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>楽譜 to ミュージック</title>
-  <link rel="stylesheet" href="style.css?v=20270109">
+  <link rel="stylesheet" href="style.css?v=20270110">
 </head>
 <body>
   <header>
@@ -100,6 +100,7 @@
         <button id="play-btn" type="button" aria-label="再生">▶<span class="kb-toolbar-label"> 再生</span></button>
         <button id="stop-btn" type="button" aria-label="停止" disabled>■</button>
         <button id="repeat-btn" type="button" class="sub-btn" aria-pressed="false" aria-label="リピート（最後まで弾いたら最初から繰り返す）">🔁<span class="kb-toolbar-label"> リピート</span></button>
+        <button id="loop-btn" type="button" class="sub-btn" aria-pressed="false" aria-label="区間リピート（始めの小節と終わりの小節で押す）">🔂<span id="loop-label" class="kb-toolbar-label"> 区間</span></button>
         <div class="tempo-ctl" role="group" aria-label="速さ">
           <span class="kb-toolbar-label">速さ</span>
           <button id="slower-btn" type="button" class="sub-btn" aria-label="遅くする">－</button>
@@ -137,10 +138,10 @@
   </footer>
 
   <script src="vendor/abcjs-basic-min.js"></script>
-  <script src="musicxml.js?v=20270109"></script>
-  <script src="songs.js?v=20270109"></script>
-  <script src="falling-notes.js?v=20270109"></script>
-  <script src="fretted.js?v=20270109"></script>
-  <script src="app.js?v=20270109"></script>
+  <script src="musicxml.js?v=20270110"></script>
+  <script src="songs.js?v=20270110"></script>
+  <script src="falling-notes.js?v=20270110"></script>
+  <script src="fretted.js?v=20270110"></script>
+  <script src="app.js?v=20270110"></script>
 </body>
 </html>

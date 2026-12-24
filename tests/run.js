@@ -190,6 +190,39 @@ let BASE = "";
       await page.close();
     }
 
+    // ---------- 2a. 区間リピート ----------
+    {
+      const page = await openPage(browser, { width: 412, height: 900 });
+      await page.selectOption("#song-select", "0");
+      const bounds = await page.evaluate(() => measureBounds(currentQpm()));
+      // 2 小節目で始め、3 小節目で終わりを決める（止まっているとき）
+      await page.$eval("#seek", (el, v) => { el.value = v; el.dispatchEvent(new Event("change")); }, String(Math.round(((bounds[1] + 10) / bounds[bounds.length - 1]) * 1000)));
+      await page.click("#loop-btn");
+      check("区間リピート：1 回目で始めの小節が決まる", (await page.textContent("#loop-label")).includes("2〜"), await page.textContent("#loop-label"));
+      await page.$eval("#seek", (el, v) => { el.value = v; el.dispatchEvent(new Event("change")); }, String(Math.round(((bounds[2] + 10) / bounds[bounds.length - 1]) * 1000)));
+      await page.click("#loop-btn");
+      check("区間リピート：2 回目で終わりの小節が決まる（2〜3 小節）", (await page.textContent("#loop-label")).includes("2〜3小節"), await page.textContent("#loop-label"));
+      let s = await state(page);
+      check("区間リピート：止まっているときは区間の始めで待つ", s.paused && Math.abs(s.posMs - bounds[1]) < 5, `${Math.round(s.posMs)} / ${Math.round(bounds[1])}`);
+      // 速くして再生し、区間の終わりで始めに戻るか
+      for (let i = 0; i < 10; i++) await page.click("#faster-btn");
+      for (let i = 0; i < 15; i++) await page.click("#faster-btn"); // 300%
+      await page.click("#play-btn");
+      const len = await page.evaluate(() => { const b = measureBounds(currentQpm()); return b[3] - b[1]; });
+      await wait(page, 1000 + len + 1600);
+      s = await state(page);
+      let a = await audio(page);
+      const b300 = await page.evaluate(() => measureBounds(currentQpm()));
+      check("区間リピート：区間の終わりまで来ると、区間の始めからもう一度鳴る", s.playing && a.starts >= 2 && Math.abs(a.seeks[a.seeks.length - 1] * 1000 - b300[1]) < 5, `starts=${a.starts} 最後の位置=${Math.round(a.seeks[a.seeks.length - 1] * 1000)}ms`);
+      check("区間リピート：区間の外へは進まない", s.posMs < b300[3] + 50, `${Math.round(s.posMs)} < ${Math.round(b300[3])}`);
+      await page.click("#loop-btn");
+      check("区間リピート：3 回目で解除", (await page.getAttribute("#loop-btn", "aria-pressed")) === "false");
+      await page.click("#stop-btn");
+      await page.selectOption("#song-select", "1");
+      check("ページのエラーなし（区間リピート）", page.errors.length === 0, page.errors.join(" | "));
+      await page.close();
+    }
+
     // ---------- 3. ウクレレ・ギター ----------
     {
       const page = await openPage(browser, { width: 412, height: 900 }, { storage: {} });
