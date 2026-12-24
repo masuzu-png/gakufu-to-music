@@ -306,7 +306,7 @@ let BASE = "";
       check("ソロ・アレンジ：ギターでは選択が出ない", !(await page.isVisible("#arrangement")));
       await page.selectOption("#instrument", "ukulele");
       check("ソロ・アレンジ：ウクレレでは選択が出る", await page.isVisible("#arrangement"));
-      check("ソロ・アレンジ：最初はソロ・アレンジが選ばれている", (await page.inputValue("#arrangement")) === "solo" || (await page.evaluate(() => localStorage.getItem("ukeArrangement2"))) !== null);
+      check("ウクレレの弾き方：最初はメロディ＋コードが選ばれている", (await page.inputValue("#arrangement")) === "chords" || (await page.evaluate(() => localStorage.getItem("ukeArrangement3"))) !== null);
       await page.selectOption("#arrangement", "solo");
       const names = await page.$$eval("#song-select option", (o) => o.map((x) => x.textContent));
       for (const song of ["ハッピーバースデー", "きよしこの夜", "ジングルベル", "きらきら星"]) {
