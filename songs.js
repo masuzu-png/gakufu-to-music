@@ -522,4 +522,22 @@ V:2 clef=bass
 [V:2] [B,,F,B,]8 |]
 `,
   },
+  {
+    title: "【お正月】春の海（宮城道雄）冒頭",
+    abc: `X:33
+T:春の海（冒頭）
+C:宮城道雄
+M:4/4
+L:1/16
+Q:1/4=66
+K:C
+%%score {1 2}
+V:1 clef=treble
+V:2 clef=bass
+[V:1] z16 | z16 | {d}e8 g3 e/d/ B2 A2 | B14 z2 | E12 d e g a |
+[V:2] E,,2 B,, D, E, A, B, A, E,6 z2 | E,,2 B,, D, E, A, B, D E6 z2 | E,,2 B,, D, E, A, B, A, E,6 z2 | E,,2 B,, D, E, A, B, D E6 z2 | E,,2 B,, D, B, D B, A, E6 z2 |
+[V:1] b7 a b8- | b4 e2 (3ded B7 A | B8- B2 z2 E2 e2- | e12 g2 e d | e14 z2 |]
+[V:2] E,,2 B,, D, E B, A, F, E,6 z2 | E,,2 B,, D, E, F, A, B, E6 z2 | E,,2 B,, D, E B, A, F, E,6 z2 | E,,2 B,, D, E, A, B, A, E,6 z2 | E,,2 B,, D, E, A, B, D E6 z2 |]
+`,
+  },
 ];
