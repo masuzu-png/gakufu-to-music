@@ -20,6 +20,7 @@ class FallingNotes {
   /** 楽譜と速さから、音の一覧を作る。tune: { meter, timing（setTiming の結果）, ... }（app.js の tuneData） */
   setTune(tune) {
     const { meter, timing } = tune;
+    const lyrics = tune.lyrics || new Map();
     this.notes = [];
     this.bars = [];
     for (const ev of timing) {
@@ -30,6 +31,7 @@ class FallingNotes {
         const length = p.duration * wholeNoteMs;
         this.notes.push({
           pitch: p.pitch,
+          lyric: lyrics.get(p.startChar) || "", // 歌詞（あれば）
           start: ev.milliseconds,
           end: ev.milliseconds + Math.max(length - NOTE_GAP_MS, length * 0.6),
         });
@@ -110,6 +112,30 @@ class FallingNotes {
         ctx.fillText(name.slice(0, 2), x + w / 2, bottom - 5);
       }
     }
+
+    // 歌詞：音の棒の右横、棒の下の端（弾くタイミング）の高さに書く
+    ctx.textAlign = "left";
+    ctx.font = "bold 15px system-ui, sans-serif";
+    ctx.lineJoin = "round";
+    const items = [];
+    for (const n of this.notes) {
+      if (!n.lyric || n.end < now || n.start > now + FALL_WINDOW_MS) continue;
+      const key = keys.get(n.pitch);
+      if (!key) continue;
+      items.push({ n, x: key.offsetLeft + key.offsetWidth + 1, y: Math.min(yOf(n.start), H) - 4 });
+    }
+    items.sort((a, b) => a.n.start - b.n.start);
+    for (let i = 0; i < items.length; i++) {
+      const { n, x, y } = items[i];
+      // 鳴り終わりかけの歌詞に次の歌詞が重なるときは、次の歌詞だけを書く
+      if (items[i + 1] && items[i + 1].y > y - 16) continue;
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = "#1f2433";
+      ctx.strokeText(n.lyric, x, y);
+      ctx.fillStyle = n.start <= now ? "#fbd38d" : "#ffffff";
+      ctx.fillText(n.lyric, x, y);
+    }
+    ctx.textAlign = "center";
 
     // 鍵盤に届くライン
     ctx.fillStyle = "rgba(251, 211, 141, 0.9)";

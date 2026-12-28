@@ -223,6 +223,22 @@ let BASE = "";
       await page.close();
     }
 
+    // ---------- 2b. 歌詞を落ちてくる音の横に出す ----------
+    {
+      const page = await openPage(browser, { width: 412, height: 900 });
+      const r = await page.evaluate(() => {
+        loadAbc("X:1\nT:t\nM:4/4\nL:1/4\nK:C\nC D E F|G4|]\nw: た か く さ の\n");
+        setTunes(currentQpm());
+        drawFrame(500);
+        return roll.notes.filter((n) => n.lyric).map((n) => n.lyric).join("");
+      });
+      check("歌詞：楽譜の歌詞が落ちてくる音に付く", r === "たかくさの", r);
+      const none = await page.evaluate(() => { loadAbc(SONGS[0].abc); setTunes(currentQpm()); return roll.notes.filter((n) => n.lyric).length; });
+      check("歌詞：歌詞のない曲では何も出さない", none === 0, String(none));
+      check("ページのエラーなし（歌詞）", page.errors.length === 0, page.errors.join(" | "));
+      await page.close();
+    }
+
     // ---------- 3. ウクレレ・ギター ----------
     {
       const page = await openPage(browser, { width: 412, height: 900 }, { storage: {} });

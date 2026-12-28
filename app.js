@@ -173,7 +173,7 @@ let tuneCache = { id: -1, tracks: null, timing: new Map() };
 function tuneData(qpm) {
   if (tuneCache.id !== tuneId) {
     // 音の並び（全音符を 1 とした長さ）。速さには関係ないので楽譜ごとに 1 回だけ
-    tuneCache = { id: tuneId, tracks: visualObj.setUpAudio({ chordsOff: true }).tracks, timing: new Map() };
+    tuneCache = { id: tuneId, tracks: visualObj.setUpAudio({ chordsOff: true }).tracks, timing: new Map(), lyrics: collectLyrics(visualObj) };
   }
   let timing = tuneCache.timing.get(qpm);
   if (!timing) {
@@ -188,7 +188,26 @@ function tuneData(qpm) {
     msPerMeasure: visualObj.millisecondsPerMeasure(qpm),
     timing,
     tracks: tuneCache.tracks,
+    lyrics: tuneCache.lyrics,
   };
+}
+
+/** 楽譜の歌詞を集める。音符の位置（startChar）→ 歌詞の文字。歌詞のない曲では空 */
+function collectLyrics(vo) {
+  const map = new Map();
+  for (const line of vo.lines) {
+    if (!line.staff) continue;
+    for (const staff of line.staff) {
+      for (const voice of staff.voices) {
+        for (const el of voice) {
+          if (!el.lyric || el.startChar == null) continue;
+          const text = el.lyric.map((l) => l.syllable).filter(Boolean).join("/");
+          if (text) map.set(el.startChar, text);
+        }
+      }
+    }
+  }
+  return map;
 }
 
 // 今の楽器の表示（ピアノの落ちてくるノーツ、またはウクレレ・ギター）に、楽譜と速さを渡す。
