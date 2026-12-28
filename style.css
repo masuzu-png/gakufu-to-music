@@ -87,6 +87,8 @@ body:not([data-instrument="ukulele"]) .ukulele-only { display: none !important; 
 
 /* 楽譜を隠しているとき */
 body.score-hidden #score-card { display: none; }
+/* 楽譜の見せ方「鍵盤と一緒に見る」：楽譜を鍵盤の上の枠に収め、枠の中でスクロールする */
+body.score-follow #score-card { max-height: var(--score-box-h, 50vh); overflow-y: auto; margin-bottom: 0; }
 
 .sub-btn { background: #fff; color: var(--accent); border: 1px solid var(--accent); }
 button:disabled { background: #a0aec0; }

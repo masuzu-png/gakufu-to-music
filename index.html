@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>楽譜 to ミュージック</title>
-  <link rel="stylesheet" href="style.css?v=20270112">
+  <link rel="stylesheet" href="style.css?v=20270114">
 </head>
 <body>
   <header>
@@ -51,6 +51,22 @@
               <option value="77">尺八（和楽器）</option>
               <option value="80">ピコピコ音（電子音）</option>
               <option value="52">合唱（歌声）</option>
+            </select>
+          </label>
+          <label class="setting piano-only">
+            鳴らす手
+            <select id="hands">
+              <option value="both">両手</option>
+              <option value="right">右手だけ（左手は自分で弾く）</option>
+              <option value="left">左手だけ（右手は自分で弾く）</option>
+            </select>
+            <small id="hands-note" hidden>この曲は 1 段だけの楽譜なので、両手で鳴らします</small>
+          </label>
+          <label class="setting">
+            楽譜の見せ方
+            <select id="score-mode">
+              <option value="normal">ふつう（画面を上下にスクロールして見る）</option>
+              <option value="follow">鍵盤と一緒に見る（今の行を自動で表示）</option>
             </select>
           </label>
           <label class="setting ukulele-only">
@@ -138,10 +154,10 @@
   </footer>
 
   <script src="vendor/abcjs-basic-min.js"></script>
-  <script src="musicxml.js?v=20270112"></script>
-  <script src="songs.js?v=20270112"></script>
-  <script src="falling-notes.js?v=20270112"></script>
-  <script src="fretted.js?v=20270112"></script>
-  <script src="app.js?v=20270112"></script>
+  <script src="musicxml.js?v=20270114"></script>
+  <script src="songs.js?v=20270114"></script>
+  <script src="falling-notes.js?v=20270114"></script>
+  <script src="fretted.js?v=20270114"></script>
+  <script src="app.js?v=20270114"></script>
 </body>
 </html>

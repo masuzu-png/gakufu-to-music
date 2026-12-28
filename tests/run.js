@@ -39,7 +39,7 @@ function stubAudio() {
   window.addEventListener("DOMContentLoaded", () => {
     window.__audio = { builds: 0, starts: 0, seeks: [], programs: [] };
     ABCJS.synth.CreateSynth = function () {
-      this.init = async (o) => { window.__audio.builds++; window.__audio.programs.push(o.options.program); };
+      this.init = async (o) => { window.__audio.builds++; window.__audio.programs.push(o.options.program); window.__audio.voicesOff = o.options.voicesOff; };
       this.prime = async () => {};
       this.start = () => { window.__audio.starts++; };
       this.stop = () => {};
@@ -236,6 +236,60 @@ let BASE = "";
       const none = await page.evaluate(() => { loadAbc(SONGS[0].abc); setTunes(currentQpm()); return roll.notes.filter((n) => n.lyric).length; });
       check("歌詞：歌詞のない曲では何も出さない", none === 0, String(none));
       check("ページのエラーなし（歌詞）", page.errors.length === 0, page.errors.join(" | "));
+      await page.close();
+    }
+
+    // ---------- 2c. 鳴らす手（右手だけ・左手だけ）と、楽譜を鍵盤と一緒に見る ----------
+    {
+      const page = await openPage(browser, { width: 412, height: 900 }, { storage: {} });
+      await page.evaluate(() => { document.getElementById("settings-more").open = true; });
+      const two = "X:1\nT:t\nM:4/4\nL:1/4\nQ:1/4=120\nK:C\n%%score (1) (2)\nV:1 clef=treble\nV:2 clef=bass\n[V:1] C D E F|G4|]\n[V:2] C,4|G,,4|]\n";
+      const playWith = async (value) => {
+        await page.selectOption("#hands", value);
+        await page.evaluate(() => { window.__audio.voicesOff = null; });
+        await page.click("#play-btn");
+        await wait(page, 400);
+        const v = await page.evaluate(() => window.__audio.voicesOff);
+        await page.click("#stop-btn");
+        return JSON.stringify(v);
+      };
+      await page.evaluate((abc) => loadAbc(abc), two);
+      check("鳴らす手：両手のときは全部鳴らす", (await playWith("both")) === "[]");
+      check("鳴らす手：右手だけのときは下の段（左手）を止める", (await playWith("right")) === "[1]");
+      check("鳴らす手：左手だけのときは上の段（右手）を止める", (await playWith("left")) === "[0]");
+      check("鳴らす手：2 段の楽譜ではお知らせを出さない", await page.$eval("#hands-note", (e) => e.hidden));
+      await page.evaluate(() => loadAbc("X:1\nT:t\nM:4/4\nL:1/4\nK:C\nC D E F|G4|]\n"));
+      check("鳴らす手：1 段だけの楽譜では、両手で鳴らすとお知らせする", !(await page.$eval("#hands-note", (e) => e.hidden)));
+      check("鳴らす手：1 段だけの楽譜では何も止めない", (await playWith("right")) === "[]");
+      await page.selectOption("#hands", "both");
+
+      // 楽譜を鍵盤と一緒に見る：いちばん長い曲で、楽譜の枠が鍵盤の上に収まり、今の行まで自動で動く
+      await page.evaluate(() => { let best = 0; SONGS.forEach((s, i) => { if (s.abc.length > SONGS[best].abc.length) best = i; }); document.getElementById("song-select").value = String(best); document.getElementById("song-select").dispatchEvent(new Event("change")); });
+      await wait(page, 300);
+      await page.selectOption("#score-mode", "follow");
+      await wait(page, 600);
+      const lay = await page.evaluate(() => {
+        const sc = document.getElementById("score-card").getBoundingClientRect();
+        const kb = document.querySelector(".keyboard-card").getBoundingClientRect();
+        return { scoreBottom: sc.bottom, kbTop: kb.top, kbBottom: kb.bottom, vh: innerHeight };
+      });
+      check("楽譜を鍵盤と一緒に見る：楽譜と鍵盤が同じ画面に収まる", lay.scoreBottom <= lay.kbTop + 1 && lay.kbBottom <= lay.vh + 1, JSON.stringify(lay));
+      const scrolled = await page.evaluate(async () => {
+        const notes = [...document.querySelectorAll("#score .abcjs-note")];
+        const last = notes[notes.length - 1];
+        clearScoreHighlight();
+        last.classList.add("playing"); litScoreEls.push(last);
+        followScoreLine();
+        await new Promise((r) => setTimeout(r, 900));
+        const box = document.getElementById("score-card").getBoundingClientRect();
+        const r = last.getBoundingClientRect();
+        return { top: document.getElementById("score-card").scrollTop, inside: r.top >= box.top && r.bottom <= box.bottom };
+      });
+      check("楽譜を鍵盤と一緒に見る：今鳴っている行まで楽譜が自動で動く", scrolled.top > 0 && scrolled.inside, JSON.stringify(scrolled));
+      await page.selectOption("#score-mode", "normal");
+      await wait(page, 300);
+      check("楽譜の見せ方：ふつうに戻すと枠の高さの制限がなくなる", await page.evaluate(() => !document.body.classList.contains("score-follow")));
+      check("ページのエラーなし（鳴らす手・楽譜の見せ方）", page.errors.length === 0, page.errors.join(" | "));
       await page.close();
     }
 

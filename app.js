@@ -41,6 +41,10 @@ const els = {
   arrangement: document.getElementById("arrangement"),
   ukeFrets: document.getElementById("uke-frets"),
   sound: document.getElementById("sound"),
+  scoreMode: document.getElementById("score-mode"),
+  hands: document.getElementById("hands"),
+  handsNote: document.getElementById("hands-note"),
+  scoreCard: document.getElementById("score-card"),
   seekTime: document.getElementById("seek-time"),
   fretboard: document.getElementById("fretboard"),
   keyboardCard: document.querySelector(".keyboard-card"),
@@ -80,13 +84,14 @@ const SOUND_CHOICES = {
 
 // ---------- 設定（次に開いたときも使う） ----------
 // 保存する名前は、前の版で保存したものもそのまま読めるように変えない
-const STORAGE_KEYS = { instrument: "instrument", hintMode: "ukeHint2", repeat: "repeat", scoreHidden: "scoreHidden", arrangement: "ukeArrangement3", avDelay: "avDelay", ukeFrets: "ukeFrets", sound: "sound" };
+const STORAGE_KEYS = { instrument: "instrument", hintMode: "ukeHint2", repeat: "repeat", scoreHidden: "scoreHidden", arrangement: "ukeArrangement3", avDelay: "avDelay", ukeFrets: "ukeFrets", sound: "sound", scoreMode: "scoreMode" };
 const settings = {
   instrument: pick(localStorage.getItem(STORAGE_KEYS.instrument), ["piano", "ukulele", "guitar"], "piano"),
   hintMode: pick(localStorage.getItem(STORAGE_KEYS.hintMode), ["off", "ring", "shrink"], "shrink"), // 標準は「縮む輪でタイミングも」。保存名を変えて、前の選択に関係なく一度これから始める
   arrangement: pick(localStorage.getItem(STORAGE_KEYS.arrangement), ["chords", "solo"], "chords"), // ウクレレの弾き方（メロディ＋コードが標準。保存名を変えて、前の選択に関係なく一度メロディ＋コードから始める）
   ukeFrets: pick(localStorage.getItem(STORAGE_KEYS.ukeFrets), ["12", "15", "18"], "15"), // ウクレレのフレット数
   sound: pick(localStorage.getItem(STORAGE_KEYS.sound), ["auto", ...Object.keys(SOUND_CHOICES)], "auto"), // 音色（auto＝楽器に合わせる）
+  scoreMode: pick(localStorage.getItem(STORAGE_KEYS.scoreMode), ["normal", "follow"], "normal"), // 楽譜の見せ方（follow＝鍵盤と一緒に見る）
   repeat: localStorage.getItem(STORAGE_KEYS.repeat) === "1",
   scoreHidden: localStorage.getItem(STORAGE_KEYS.scoreHidden) === "1", // 楽譜を隠して、ノーツと鍵盤（指板）を大きく出す
   avDelay: Math.max(-100, Math.min(400, Number(localStorage.getItem(STORAGE_KEYS.avDelay)) || 0)), // 音と映像のずれの手動調整（ミリ秒）
@@ -105,6 +110,7 @@ function deviceAudioLatencyMs() {
 function visualDelayMs() {
   return deviceAudioLatencyMs() + settings.avDelay;
 }
+let hands = "both"; // 鳴らす手（both・right・left）。曲の練習ごとに変えるので保存しない
 let tempoPercent = 100; // 速さ（楽譜の速さに対する %）。曲ごとに変えることが多いので保存しない
 function pick(value, allowed, fallback) {
   return allowed.includes(value) ? value : fallback;
@@ -132,6 +138,8 @@ function loadAbc(abc) {
   });
   visualObj = result[0];
   tuneId++;
+  els.scoreCard.scrollTop = 0;
+  showHandsNote();
   clearLoop();
   if (!visualObj || !visualObj.lines.length) {
     setStatus("楽譜を読み込めませんでした。書き方を確認してください。");
@@ -320,6 +328,10 @@ function fitHeights() {
     const avail = Math.max(200, h - els.toolbar.offsetHeight - 48);
     keyH = Math.round(Math.max(60, Math.min(tablet ? 260 : 170, avail * 0.32)));
     rollHeight = Math.round(Math.max(70, Math.min(tablet ? 760 : 520, avail - keyH)));
+  } else if (scoreFollow()) {
+    // 鍵盤と一緒に見るときは、ノーツと鍵盤を少し低くして、残りを楽譜に使う
+    rollHeight = Math.round(Math.max(60, Math.min(tablet ? 300 : 170, h * 0.22)));
+    keyH = Math.round(Math.max(50, Math.min(tablet ? 200 : 130, h * 0.16)));
   } else {
     rollHeight = Math.round(Math.max(70, Math.min(tablet ? 360 : 200, h * 0.3)));
     keyH = Math.round(Math.max(60, Math.min(tablet ? 220 : 150, h * 0.2)));
@@ -329,7 +341,10 @@ function fitHeights() {
   fretView.resize(Math.max(0, els.keyboardCard.clientWidth - 16), Math.min(rollHeight + keyH, fretView.maxUsefulHeight()));
   // 練習の場所（操作ボタン＋鍵盤・指板）が画面の 6 割以下なら、画面の下に固定する。
   // それより高いとき（楽譜を隠したとき・スマホの横画面）は固定せず、ふつうにスクロールする
-  els.keyboardCard.classList.toggle("pinned", els.keyboardCard.offsetHeight <= h * 0.6);
+  els.keyboardCard.classList.toggle("pinned", scoreFollow() || els.keyboardCard.offsetHeight <= h * 0.6);
+  // 鍵盤と一緒に見るときは、楽譜の枠を「画面の高さ − 練習の場所」にして、枠の中でスクロールする
+  const boxH = Math.max(120, h - els.keyboardCard.offsetHeight - 16);
+  document.body.style.setProperty("--score-box-h", `${boxH}px`);
   if (!playing) prepareRoll();
 }
 
@@ -493,6 +508,36 @@ function seekTo(fraction) {
   setStatus("▶ を押すと、この位置から再生します");
 }
 
+// ---------- 楽譜の見せ方：鍵盤と一緒に見る ----------
+let followLine = -1; // 最後に表示を合わせた楽譜の行
+function scoreFollow() {
+  return settings.scoreMode === "follow" && !settings.scoreHidden;
+}
+/** 今鳴っている行が楽譜の枠の上のほうに来るように、枠の中をスクロールする */
+function followScoreLine() {
+  if (!scoreFollow()) return;
+  const rects = litScoreEls.map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0);
+  if (!rects.length) return;
+  const top = Math.min(...rects.map((r) => r.top));
+  const box = els.scoreCard.getBoundingClientRect();
+  const delta = top - box.top - 40; // 行の上に少し余白（加線の高い音や歌詞の分）
+  if (Math.abs(delta) > 4) els.scoreCard.scrollBy({ top: delta, behavior: "smooth" });
+}
+function applyScoreMode() {
+  document.body.classList.toggle("score-follow", scoreFollow());
+  els.scoreMode.value = settings.scoreMode;
+  followLine = -1;
+  fitHeights();
+  if (scoreFollow()) {
+    // 楽譜の枠の上の端を画面の上にそろえて、楽譜と鍵盤が一緒に見えるようにする
+    window.scrollTo({ top: window.scrollY + els.scoreCard.getBoundingClientRect().top - 4, behavior: "smooth" });
+  }
+}
+els.scoreMode.addEventListener("change", () => {
+  saveSetting("scoreMode", els.scoreMode.value);
+  applyScoreMode();
+});
+
 function clearScoreHighlight() {
   litScoreEls.forEach((el) => el.classList.remove("playing"));
   litScoreEls = [];
@@ -532,6 +577,7 @@ function play() {
 /** 位置 posMs（速さ qpm でのミリ秒）から、待ち時間 leadMs のあとで鳴らす */
 async function startPlayback(posMs, qpm, leadMs) {
   stopAudio();
+  followLine = -1; // 位置が飛んでも、楽譜の表示を合わせ直す
   const gen = generation;
   playing = true;
   paused = false;
@@ -569,9 +615,37 @@ async function startPlayback(posMs, qpm, leadMs) {
 let synthCache = null; // { key, synth }
 
 /** 速さ qpm の音を用意する。新しく作るときだけ onBuild を呼ぶ（「準備しています」の表示用） */
+/**
+ * 楽譜の段ごとのパート番号。abcjs は上の段から順に、段の中の声部も順に番号を付ける。
+ * いちばん段の多い行で数える（[[右手の番号…], [左手の番号…]]）
+ */
+function staffVoices() {
+  let best = [];
+  for (const line of visualObj ? visualObj.lines : []) {
+    if (line.staff && line.staff.length > best.length) best = line.staff;
+  }
+  let n = 0;
+  return best.map((st) => st.voices.map(() => n++));
+}
+/** 鳴らさないパートの番号。ピアノで、2 段以上の楽譜のときだけ。上の段が右手、下の段が左手 */
+function mutedVoices() {
+  const staves = staffVoices();
+  if (settings.instrument !== "piano" || hands === "both" || staves.length < 2) return [];
+  return hands === "right" ? staves.slice(1).flat() : staves[0];
+}
+function showHandsNote() {
+  els.handsNote.hidden = !(hands !== "both" && staffVoices().length < 2);
+}
+els.hands.addEventListener("change", () => {
+  hands = els.hands.value;
+  showHandsNote();
+  if (playing) changeTempoWhilePlaying(true, "鳴らす手を切り替えています…");
+});
+
 async function getSynth(qpm, onBuild) {
   const program = settings.sound === "auto" ? SOUND_PROGRAM[settings.instrument] : Number(settings.sound);
-  const key = `${tuneId}|${qpm}|${program}`;
+  const voicesOff = mutedVoices();
+  const key = `${tuneId}|${qpm}|${program}|${voicesOff.join(",")}`;
   if (synthCache && synthCache.key === key) return synthCache.synth;
   if (onBuild) onBuild();
   const s = new ABCJS.synth.CreateSynth();
@@ -579,7 +653,8 @@ async function getSynth(qpm, onBuild) {
     visualObj,
     millisecondsPerMeasure: visualObj.millisecondsPerMeasure(qpm),
     // chordsOff: コード名（"C" など）から伴奏を自動で足さない（左手のパートと重なるため）
-    options: { program, chordsOff: true },
+    // voicesOff: 鳴らさないパート（右手だけ・左手だけのとき）
+    options: { program, chordsOff: true, voicesOff },
   });
   await s.prime(); // 楽器の音を取ってきて、曲全体の音を作る（取ってきた音はページを開いている間は覚えている）
   synthCache = { key, synth: s };
@@ -609,6 +684,10 @@ function createTimer(qpm) {
           el.classList.add("playing");
           litScoreEls.push(el);
         }
+      }
+      if (ev.line !== followLine) {
+        followLine = ev.line;
+        followScoreLine();
       }
     },
   });
@@ -757,6 +836,7 @@ els.tempoValue.addEventListener("click", () => setTempo(100));
 // 楽譜の表示・非表示（隠すと、ノーツと鍵盤・指板を大きく出す）。次回も覚えている
 function applyScoreHidden() {
   document.body.classList.toggle("score-hidden", settings.scoreHidden);
+  document.body.classList.toggle("score-follow", scoreFollow());
   els.scoreBtn.setAttribute("aria-pressed", String(!settings.scoreHidden));
   els.scoreBtn.setAttribute("aria-label", settings.scoreHidden ? "楽譜を表示する" : "楽譜を隠す");
   fitHeights();
@@ -893,6 +973,7 @@ els.fileInput.addEventListener("change", async () => {
 
 applyInstrument();
 applyScoreHidden();
+els.scoreMode.value = settings.scoreMode;
 loadAbc(SONGS[0].abc);
 
 // 自動テスト（tests/run.js）が中の状態を確かめるための窓口。画面の動きには関係しない
